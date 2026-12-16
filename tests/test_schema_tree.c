@@ -81,6 +81,838 @@ static const juconf_schema_desc config_schema = {
     &root_desc
 };
 
+static const juconf_node_desc timeout_desc = {
+    JUCONF_ABI_VERSION,
+    sizeof(juconf_node_desc),
+    "timeout",
+    JUCONF_NODE_LEAF,
+    NULL,
+    0,
+    NULL,
+    NULL,
+    NULL,
+    JUCONF_LEAF_INT64
+};
+
+static const juconf_node_desc mtu_desc = {
+    JUCONF_ABI_VERSION,
+    sizeof(juconf_node_desc),
+    "mtu",
+    JUCONF_NODE_LEAF,
+    NULL,
+    0,
+    NULL,
+    NULL,
+    NULL,
+    JUCONF_LEAF_UINT64
+};
+
+static const juconf_node_desc ratio_desc = {
+    JUCONF_ABI_VERSION,
+    sizeof(juconf_node_desc),
+    "ratio",
+    JUCONF_NODE_LEAF,
+    NULL,
+    0,
+    NULL,
+    NULL,
+    NULL,
+    JUCONF_LEAF_DOUBLE
+};
+
+static const juconf_node_desc enabled_desc = {
+    JUCONF_ABI_VERSION,
+    sizeof(juconf_node_desc),
+    "enabled",
+    JUCONF_NODE_LEAF,
+    NULL,
+    0,
+    NULL,
+    NULL,
+    NULL,
+    JUCONF_LEAF_BOOL
+};
+
+static const juconf_node_desc family_desc = {
+    JUCONF_ABI_VERSION,
+    sizeof(juconf_node_desc),
+    "family",
+    JUCONF_NODE_LEAF,
+    NULL,
+    0,
+    NULL,
+    NULL,
+    NULL,
+    JUCONF_LEAF_ENUM
+};
+
+static const juconf_node_desc typed_root_children[] = {
+    timeout_desc,
+    mtu_desc,
+    ratio_desc,
+    enabled_desc,
+    family_desc
+};
+
+static const juconf_node_desc typed_root_desc = {
+    JUCONF_ABI_VERSION,
+    sizeof(juconf_node_desc),
+    "root",
+    JUCONF_NODE_OBJECT,
+    typed_root_children,
+    sizeof(typed_root_children) / sizeof(typed_root_children[0]),
+    NULL,
+    NULL,
+    NULL,
+    0
+};
+
+static const juconf_schema_desc typed_schema = {
+    JUCONF_ABI_VERSION,
+    sizeof(juconf_schema_desc),
+    "test.typed",
+    8,
+    &typed_root_desc
+};
+
+static const juconf_node_desc port_desc = {
+    JUCONF_ABI_VERSION,
+    sizeof(juconf_node_desc),
+    "port",
+    JUCONF_NODE_LEAF,
+    NULL,
+    0,
+    NULL,
+    NULL,
+    NULL,
+    JUCONF_LEAF_UINT64
+};
+
+static const juconf_node_desc server_item_children[] = {port_desc};
+
+static const juconf_node_desc server_item_desc = {
+    JUCONF_ABI_VERSION,
+    sizeof(juconf_node_desc),
+    "server",
+    JUCONF_NODE_OBJECT,
+    server_item_children,
+    sizeof(server_item_children) / sizeof(server_item_children[0]),
+    NULL,
+    NULL,
+    NULL,
+    0
+};
+
+static const juconf_node_desc servers_desc = {
+    JUCONF_ABI_VERSION,
+    sizeof(juconf_node_desc),
+    "servers",
+    JUCONF_NODE_MAP,
+    NULL,
+    0,
+    &server_item_desc,
+    NULL,
+    NULL,
+    0
+};
+
+static const juconf_node_desc map_root_children[] = {servers_desc};
+
+static const juconf_node_desc map_root_desc = {
+    JUCONF_ABI_VERSION,
+    sizeof(juconf_node_desc),
+    "root",
+    JUCONF_NODE_OBJECT,
+    map_root_children,
+    sizeof(map_root_children) / sizeof(map_root_children[0]),
+    NULL,
+    NULL,
+    NULL,
+    0
+};
+
+static const juconf_schema_desc map_schema = {
+    JUCONF_ABI_VERSION,
+    sizeof(juconf_schema_desc),
+    "test.map",
+    9,
+    &map_root_desc
+};
+
+static const juconf_node_desc plugin_name_desc = {
+    JUCONF_ABI_VERSION,
+    sizeof(juconf_node_desc),
+    "name",
+    JUCONF_NODE_LEAF,
+    NULL,
+    0,
+    NULL,
+    NULL,
+    NULL,
+    JUCONF_LEAF_STRING
+};
+
+static const juconf_node_desc plugin_port_desc = {
+    JUCONF_ABI_VERSION,
+    sizeof(juconf_node_desc),
+    "port",
+    JUCONF_NODE_LEAF,
+    NULL,
+    0,
+    NULL,
+    NULL,
+    NULL,
+    JUCONF_LEAF_UINT64
+};
+
+static const juconf_node_desc plugin_item_children[] = {
+    plugin_name_desc,
+    plugin_port_desc
+};
+
+static const juconf_node_desc plugin_item_desc = {
+    JUCONF_ABI_VERSION,
+    sizeof(juconf_node_desc),
+    "plugin",
+    JUCONF_NODE_OBJECT,
+    plugin_item_children,
+    sizeof(plugin_item_children) / sizeof(plugin_item_children[0]),
+    NULL,
+    NULL,
+    NULL,
+    0
+};
+
+static const juconf_node_desc plugins_desc = {
+    JUCONF_ABI_VERSION,
+    sizeof(juconf_node_desc),
+    "plugins",
+    JUCONF_NODE_LIST,
+    NULL,
+    0,
+    NULL,
+    &plugin_item_desc,
+    "name",
+    0
+};
+
+static const juconf_node_desc list_root_children[] = {plugins_desc};
+
+static const juconf_node_desc list_root_desc = {
+    JUCONF_ABI_VERSION,
+    sizeof(juconf_node_desc),
+    "root",
+    JUCONF_NODE_OBJECT,
+    list_root_children,
+    sizeof(list_root_children) / sizeof(list_root_children[0]),
+    NULL,
+    NULL,
+    NULL,
+    0
+};
+
+static const juconf_schema_desc list_schema = {
+    JUCONF_ABI_VERSION,
+    sizeof(juconf_schema_desc),
+    "test.list",
+    10,
+    &list_root_desc
+};
+
+static void
+test_int64_leaf_decode_and_accessor(void)
+{
+    static const char document[] = "{\"timeout\":-42}";
+    juconf_result *result = NULL;
+    juconf_tree *tree =
+        juconf_tree_from_json(&typed_schema, document, strlen(document), &result);
+    juconf_path *path =
+        juconf_path_create("/timeout", strlen("/timeout"), &result);
+    const juconf_value *value;
+
+    CHECK(tree != NULL);
+    CHECK(path != NULL);
+    CHECK(result == NULL);
+    CHECK(juconf_tree_leaf_type_at(tree, path, &result) ==
+          JUCONF_LEAF_INT64);
+    CHECK(result == NULL);
+    value = juconf_tree_get(tree, path, &result);
+    CHECK(value != NULL);
+    CHECK(result == NULL);
+    CHECK(juconf_value_type(value) == JUCONF_LEAF_INT64);
+    CHECK(juconf_value_as_int64(value) == -42);
+    CHECK(juconf_value_as_string(value, NULL) == NULL);
+
+    juconf_path_destroy(path);
+    juconf_tree_destroy(tree);
+
+    tree = juconf_tree_from_json(
+        &typed_schema, "{\"timeout\":\"42\"}", 16, &result);
+    CHECK(tree == NULL);
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_INVALID_VALUE);
+    CHECK(juconf_result_path(result) != NULL);
+    if (juconf_result_path(result) != NULL) {
+        CHECK(strcmp(juconf_result_path(result), "/timeout") == 0);
+    }
+    juconf_result_destroy(result);
+}
+
+static void
+test_scalar_leaf_types_and_accessors(void)
+{
+    static const char document[] =
+        "{\"timeout\":-42,\"mtu\":9000,\"ratio\":1.5,"
+        "\"enabled\":true,\"family\":\"inet\"}";
+    juconf_result *result = NULL;
+    juconf_tree *tree =
+        juconf_tree_from_json(&typed_schema, document, strlen(document), &result);
+    juconf_path *path = NULL;
+    const juconf_value *timeout_value;
+    const juconf_value *mtu_value;
+    const juconf_value *ratio_value;
+    const juconf_value *enabled_value;
+    const juconf_value *family_value;
+
+    CHECK(tree != NULL);
+    CHECK(result == NULL);
+
+    path = juconf_path_create("/timeout", strlen("/timeout"), &result);
+    timeout_value = juconf_tree_get(tree, path, &result);
+    CHECK(timeout_value != NULL);
+    CHECK(result == NULL);
+    CHECK(juconf_value_type(timeout_value) == JUCONF_LEAF_INT64);
+    CHECK(juconf_value_as_int64(timeout_value) == -42);
+    juconf_path_destroy(path);
+
+    path = juconf_path_create("/mtu", strlen("/mtu"), &result);
+    mtu_value = juconf_tree_get(tree, path, &result);
+    CHECK(mtu_value != NULL);
+    CHECK(result == NULL);
+    CHECK(juconf_value_type(mtu_value) == JUCONF_LEAF_UINT64);
+    CHECK(juconf_value_as_uint64(mtu_value) == 9000);
+    CHECK(juconf_value_as_int64(mtu_value) == 0);
+    juconf_path_destroy(path);
+
+    path = juconf_path_create("/ratio", strlen("/ratio"), &result);
+    ratio_value = juconf_tree_get(tree, path, &result);
+    CHECK(ratio_value != NULL);
+    CHECK(result == NULL);
+    CHECK(juconf_value_type(ratio_value) == JUCONF_LEAF_DOUBLE);
+    CHECK(juconf_value_as_double(ratio_value) == 1.5);
+    CHECK(juconf_value_as_uint64(ratio_value) == 0);
+    juconf_path_destroy(path);
+
+    path = juconf_path_create("/enabled", strlen("/enabled"), &result);
+    enabled_value = juconf_tree_get(tree, path, &result);
+    CHECK(enabled_value != NULL);
+    CHECK(result == NULL);
+    CHECK(juconf_value_type(enabled_value) == JUCONF_LEAF_BOOL);
+    CHECK(juconf_value_as_bool(enabled_value));
+    juconf_path_destroy(path);
+
+    path = juconf_path_create("/family", strlen("/family"), &result);
+    family_value = juconf_tree_get(tree, path, &result);
+    CHECK(family_value != NULL);
+    CHECK(result == NULL);
+    CHECK(juconf_value_type(family_value) == JUCONF_LEAF_ENUM);
+    CHECK(strcmp(juconf_value_as_string(family_value, NULL), "inet") == 0);
+    CHECK(!juconf_value_as_bool(family_value));
+    juconf_path_destroy(path);
+
+    CHECK(juconf_value_as_int64(timeout_value) == -42);
+    CHECK(juconf_value_as_uint64(mtu_value) == 9000);
+    CHECK(juconf_value_as_double(ratio_value) == 1.5);
+    CHECK(juconf_value_as_bool(enabled_value));
+    CHECK(strcmp(juconf_value_as_string(family_value, NULL), "inet") == 0);
+
+    path = juconf_path_create("/mtu", strlen("/mtu"), &result);
+    CHECK(juconf_tree_get(tree, path, &result) == mtu_value);
+    juconf_path_destroy(path);
+
+    juconf_tree_destroy(tree);
+}
+
+static void
+expect_typed_failure(
+    const char *document,
+    juconf_status expected_status,
+    const char *expected_path)
+{
+    juconf_result *result = NULL;
+    juconf_tree *tree =
+        juconf_tree_from_json(&typed_schema, document, strlen(document), &result);
+
+    CHECK(tree == NULL);
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == expected_status);
+    CHECK(juconf_result_message(result) != NULL);
+    if (expected_path != NULL) {
+        CHECK(juconf_result_path(result) != NULL);
+        if (juconf_result_path(result) != NULL) {
+            CHECK(strcmp(juconf_result_path(result), expected_path) == 0);
+        }
+    }
+    juconf_tree_destroy(tree);
+    juconf_result_destroy(result);
+}
+
+static void
+test_numeric_ranges_and_wrong_storage_types(void)
+{
+    static const char boundaries[] =
+        "{\"timeout\":-9223372036854775808,\"mtu\":18446744073709551615,"
+        "\"ratio\":2}";
+    static const char wide_double[] =
+        "{\"ratio\":100000000000000000000}";
+    juconf_result *result = NULL;
+    juconf_tree *tree =
+        juconf_tree_from_json(&typed_schema, boundaries, strlen(boundaries),
+                              &result);
+    juconf_path *ratio_path;
+    const juconf_value *ratio_value;
+
+    CHECK(tree != NULL);
+    CHECK(result == NULL);
+    ratio_path =
+        juconf_path_create("/ratio", strlen("/ratio"), &result);
+    ratio_value = juconf_tree_get(tree, ratio_path, &result);
+    CHECK(ratio_value != NULL);
+    CHECK(juconf_value_as_double(ratio_value) == 2.0);
+    juconf_path_destroy(ratio_path);
+    juconf_tree_destroy(tree);
+
+    tree = juconf_tree_from_json(
+        &typed_schema, wide_double, strlen(wide_double), &result);
+    CHECK(tree != NULL);
+    CHECK(result == NULL);
+    ratio_path =
+        juconf_path_create("/ratio", strlen("/ratio"), &result);
+    ratio_value = juconf_tree_get(tree, ratio_path, &result);
+    CHECK(ratio_value != NULL);
+    CHECK(juconf_value_as_double(ratio_value) == 1e20);
+    juconf_path_destroy(ratio_path);
+    juconf_tree_destroy(tree);
+
+    expect_typed_failure(
+        "{\"timeout\":9223372036854775808}",
+        JUCONF_STATUS_INVALID_VALUE,
+        "/timeout");
+    expect_typed_failure(
+        "{\"timeout\":-9223372036854775809}",
+        JUCONF_STATUS_INVALID_VALUE,
+        "/timeout");
+    expect_typed_failure(
+        "{\"timeout\":1.5}", JUCONF_STATUS_INVALID_VALUE, "/timeout");
+    expect_typed_failure(
+        "{\"timeout\":true}", JUCONF_STATUS_INVALID_VALUE, "/timeout");
+    expect_typed_failure(
+        "{\"mtu\":-1}", JUCONF_STATUS_INVALID_VALUE, "/mtu");
+    expect_typed_failure(
+        "{\"mtu\":18446744073709551616}",
+        JUCONF_STATUS_INVALID_VALUE,
+        "/mtu");
+    expect_typed_failure(
+        "{\"mtu\":1.5}", JUCONF_STATUS_INVALID_VALUE, "/mtu");
+    expect_typed_failure(
+        "{\"ratio\":\"1.5\"}", JUCONF_STATUS_INVALID_VALUE, "/ratio");
+    expect_typed_failure(
+        "{\"ratio\":1e400}", JUCONF_STATUS_INVALID_VALUE, "/ratio");
+    expect_typed_failure(
+        "{\"enabled\":1}", JUCONF_STATUS_INVALID_VALUE, "/enabled");
+    expect_typed_failure(
+        "{\"enabled\":\"true\"}", JUCONF_STATUS_INVALID_VALUE, "/enabled");
+    expect_typed_failure(
+        "{\"family\":1}", JUCONF_STATUS_INVALID_VALUE, "/family");
+    expect_typed_failure(
+        "{\"family\":false}", JUCONF_STATUS_INVALID_VALUE, "/family");
+
+    expect_typed_failure(
+        "{\"timeout\":01}", JUCONF_STATUS_INVALID_JSON, NULL);
+    expect_typed_failure(
+        "{\"timeout\":1.}", JUCONF_STATUS_INVALID_JSON, NULL);
+    expect_typed_failure(
+        "{\"timeout\":1e}", JUCONF_STATUS_INVALID_JSON, NULL);
+    expect_typed_failure(
+        "{\"timeout\":+1}", JUCONF_STATUS_INVALID_JSON, NULL);
+    expect_typed_failure(
+        "{\"timeout\":.5}", JUCONF_STATUS_INVALID_JSON, NULL);
+    expect_typed_failure(
+        "{\"timeout\":NaN}", JUCONF_STATUS_INVALID_JSON, NULL);
+    expect_typed_failure(
+        "{\"timeout\":Infinity}", JUCONF_STATUS_INVALID_JSON, NULL);
+}
+
+static void
+expect_json_failure_for_schema(
+    const juconf_schema_desc *schema,
+    const char *document,
+    juconf_status expected_status,
+    const char *expected_path)
+{
+    juconf_result *result = NULL;
+    juconf_tree *tree =
+        juconf_tree_from_json(schema, document, strlen(document), &result);
+
+    CHECK(tree == NULL);
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == expected_status);
+    CHECK(juconf_result_message(result) != NULL);
+    if (expected_path != NULL) {
+        CHECK(juconf_result_path(result) != NULL);
+        if (juconf_result_path(result) != NULL) {
+            CHECK(strcmp(juconf_result_path(result), expected_path) == 0);
+        }
+    }
+    juconf_tree_destroy(tree);
+    juconf_result_destroy(result);
+}
+
+static void
+test_map_decode_and_deterministic_navigation(void)
+{
+    static const char document[] =
+        "{\"servers\":{\"z\":{\"port\":3},\"a\":{\"port\":1},"
+        "\"m\":{\"port\":2}}}";
+    juconf_result *result = NULL;
+    juconf_result *validation;
+    juconf_tree *tree;
+    juconf_path *servers_path;
+    juconf_path *item_path;
+    juconf_path *port_path;
+    const juconf_value *value;
+
+    validation = juconf_schema_validate(&map_schema);
+    CHECK(validation != NULL);
+    CHECK(juconf_result_status(validation) == JUCONF_STATUS_OK);
+    juconf_result_destroy(validation);
+
+    tree = juconf_tree_from_json(
+        &map_schema, document, strlen(document), &result);
+    CHECK(tree != NULL);
+    CHECK(result == NULL);
+    servers_path =
+        juconf_path_create("/servers", strlen("/servers"), &result);
+    item_path = juconf_path_create("/servers/m", strlen("/servers/m"), &result);
+    port_path =
+        juconf_path_create("/servers/m/port", strlen("/servers/m/port"), &result);
+
+    if (tree == NULL) {
+        juconf_path_destroy(port_path);
+        juconf_path_destroy(item_path);
+        juconf_path_destroy(servers_path);
+        return;
+    }
+
+    CHECK(juconf_tree_kind_at(tree, servers_path, &result) ==
+          JUCONF_NODE_MAP);
+    CHECK(result == NULL);
+    CHECK(juconf_tree_child_count(tree, servers_path, &result) == 3);
+    CHECK(result == NULL);
+    CHECK(strcmp(juconf_tree_child_name_at(tree, servers_path, 0), "a") == 0);
+    CHECK(strcmp(juconf_tree_child_name_at(tree, servers_path, 1), "m") == 0);
+    CHECK(strcmp(juconf_tree_child_name_at(tree, servers_path, 2), "z") == 0);
+    CHECK(juconf_tree_child_name_at(tree, servers_path, 3) == NULL);
+    CHECK(juconf_tree_kind_at(tree, item_path, &result) ==
+          JUCONF_NODE_OBJECT);
+    CHECK(result == NULL);
+    value = juconf_tree_get(tree, port_path, &result);
+    CHECK(value != NULL);
+    CHECK(result == NULL);
+    CHECK(juconf_value_as_uint64(value) == 2);
+
+    juconf_path_destroy(port_path);
+    juconf_path_destroy(item_path);
+    juconf_path_destroy(servers_path);
+    juconf_tree_destroy(tree);
+
+    expect_json_failure_for_schema(
+        &map_schema,
+        "{\"servers\":[]}",
+        JUCONF_STATUS_INVALID_VALUE,
+        "/servers");
+    expect_json_failure_for_schema(
+        &map_schema,
+        "{\"servers\":{\"a\":42}}",
+        JUCONF_STATUS_INVALID_VALUE,
+        "/servers/a");
+    expect_json_failure_for_schema(
+        &map_schema,
+        "{\"servers\":{\"a\":{\"extra\":1}}}",
+        JUCONF_STATUS_UNKNOWN_FIELD,
+        "/servers/a/extra");
+    expect_json_failure_for_schema(
+        &map_schema,
+        "{\"servers\":{\"a\":{\"port\":18446744073709551616}}}",
+        JUCONF_STATUS_INVALID_VALUE,
+        "/servers/a/port");
+}
+
+static void
+test_map_key_path_forms(void)
+{
+    static const char document[] =
+        "{\"servers\":{\"line\\nkey\":{\"port\":2},"
+        "\"a/b\":{\"port\":1}}}";
+    static const char *const raw_segments[] = {"servers", "a/b", "port"};
+    juconf_result *result = NULL;
+    juconf_tree *tree;
+    juconf_path *slash_path;
+    juconf_path *control_path;
+    juconf_path *from_segments;
+    const juconf_value *value;
+
+    tree = juconf_tree_from_json(
+        &map_schema, document, strlen(document), &result);
+    CHECK(tree != NULL);
+    CHECK(result == NULL);
+    slash_path = juconf_path_create(
+        "/servers/a%2fb/port", strlen("/servers/a%2fb/port"), &result);
+    control_path = juconf_path_create(
+        "/servers/line%0akey/port",
+        strlen("/servers/line%0akey/port"),
+        &result);
+    from_segments = juconf_path_from_segments(raw_segments, 3, &result);
+
+    if (tree == NULL) {
+        juconf_path_destroy(from_segments);
+        juconf_path_destroy(control_path);
+        juconf_path_destroy(slash_path);
+        return;
+    }
+
+    CHECK(strcmp(juconf_path_text(slash_path), "/servers/a%2Fb/port") == 0);
+    CHECK(strcmp(juconf_path_text(control_path),
+                 "/servers/line%0Akey/port") == 0);
+    CHECK(strcmp(juconf_path_text(from_segments),
+                 "/servers/a%2Fb/port") == 0);
+    value = juconf_tree_get(tree, slash_path, &result);
+    CHECK(value != NULL);
+    CHECK(result == NULL);
+    CHECK(juconf_value_as_uint64(value) == 1);
+    value = juconf_tree_get(tree, control_path, &result);
+    CHECK(value != NULL);
+    CHECK(result == NULL);
+    CHECK(juconf_value_as_uint64(value) == 2);
+    value = juconf_tree_get(tree, from_segments, &result);
+    CHECK(value != NULL);
+    CHECK(result == NULL);
+    CHECK(juconf_value_as_uint64(value) == 1);
+
+    juconf_path_destroy(from_segments);
+    juconf_path_destroy(control_path);
+    juconf_path_destroy(slash_path);
+    juconf_tree_destroy(tree);
+
+    expect_json_failure_for_schema(
+        &map_schema,
+        "{\"servers\":{\"\":{\"port\":1}}}",
+        JUCONF_STATUS_INVALID_VALUE,
+        "/servers");
+    expect_json_failure_for_schema(
+        &map_schema,
+        "{\"servers\":{\"a\":{\"port\":1,\"port\":2}}}",
+        JUCONF_STATUS_INVALID_JSON,
+        NULL);
+}
+
+static void
+test_named_list_decode_order_and_identity_navigation(void)
+{
+    static const char document[] =
+        "{\"plugins\":["
+        "{\"port\":2,\"name\":\"tracing\"},"
+        "{\"name\":\"metrics\",\"port\":1},"
+        "{\"name\":\"a/b\",\"port\":3}]}";
+    juconf_result *result = NULL;
+    juconf_result *validation;
+    juconf_tree *tree;
+    juconf_path *plugins_path;
+    juconf_path *metrics_path;
+    juconf_path *port_path;
+    juconf_path *identity_path;
+    juconf_path *escaped_path;
+    const juconf_value *value;
+
+    validation = juconf_schema_validate(&list_schema);
+    CHECK(validation != NULL);
+    CHECK(juconf_result_status(validation) == JUCONF_STATUS_OK);
+    juconf_result_destroy(validation);
+
+    tree = juconf_tree_from_json(
+        &list_schema, document, strlen(document), &result);
+    CHECK(tree != NULL);
+    CHECK(result == NULL);
+    plugins_path =
+        juconf_path_create("/plugins", strlen("/plugins"), &result);
+    metrics_path = juconf_path_create(
+        "/plugins/metrics", strlen("/plugins/metrics"), &result);
+    port_path = juconf_path_create(
+        "/plugins/metrics/port", strlen("/plugins/metrics/port"), &result);
+    identity_path = juconf_path_create(
+        "/plugins/metrics/name", strlen("/plugins/metrics/name"), &result);
+    escaped_path = juconf_path_create(
+        "/plugins/a%2Fb/port", strlen("/plugins/a%2Fb/port"), &result);
+
+    if (tree == NULL) {
+        juconf_path_destroy(escaped_path);
+        juconf_path_destroy(identity_path);
+        juconf_path_destroy(port_path);
+        juconf_path_destroy(metrics_path);
+        juconf_path_destroy(plugins_path);
+        return;
+    }
+
+    CHECK(juconf_tree_kind_at(tree, plugins_path, &result) ==
+          JUCONF_NODE_LIST);
+    CHECK(result == NULL);
+    CHECK(strcmp(juconf_tree_identity_leaf_at(tree, plugins_path, &result),
+                 "name") == 0);
+    CHECK(result == NULL);
+    CHECK(juconf_tree_child_count(tree, plugins_path, &result) == 3);
+    CHECK(result == NULL);
+    CHECK(strcmp(juconf_tree_child_name_at(tree, plugins_path, 0),
+                 "tracing") == 0);
+    CHECK(strcmp(juconf_tree_child_name_at(tree, plugins_path, 1),
+                 "metrics") == 0);
+    CHECK(strcmp(juconf_tree_child_name_at(tree, plugins_path, 2), "a/b") ==
+          0);
+    CHECK(juconf_tree_kind_at(tree, metrics_path, &result) ==
+          JUCONF_NODE_OBJECT);
+    CHECK(result == NULL);
+    value = juconf_tree_get(tree, port_path, &result);
+    CHECK(value != NULL);
+    CHECK(result == NULL);
+    CHECK(juconf_value_as_uint64(value) == 1);
+    value = juconf_tree_get(tree, identity_path, &result);
+    CHECK(value != NULL);
+    CHECK(result == NULL);
+    CHECK(strcmp(juconf_value_as_string(value, NULL), "metrics") == 0);
+    value = juconf_tree_get(tree, escaped_path, &result);
+    CHECK(value != NULL);
+    CHECK(result == NULL);
+    CHECK(juconf_value_as_uint64(value) == 3);
+
+    CHECK(juconf_tree_identity_leaf_at(tree, metrics_path, &result) == NULL);
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_INVALID_PATH);
+    juconf_result_destroy(result);
+    result = NULL;
+
+    juconf_path_destroy(escaped_path);
+    juconf_path_destroy(identity_path);
+    juconf_path_destroy(port_path);
+    juconf_path_destroy(metrics_path);
+    juconf_path_destroy(plugins_path);
+    juconf_tree_destroy(tree);
+
+    expect_json_failure_for_schema(
+        &list_schema,
+        "{\"plugins\":{}}",
+        JUCONF_STATUS_INVALID_VALUE,
+        "/plugins");
+    expect_json_failure_for_schema(
+        &list_schema,
+        "{\"plugins\":[42]}",
+        JUCONF_STATUS_INVALID_VALUE,
+        "/plugins");
+    expect_json_failure_for_schema(
+        &list_schema,
+        "{\"plugins\":[{\"port\":1}]}",
+        JUCONF_STATUS_INVALID_VALUE,
+        "/plugins");
+    expect_json_failure_for_schema(
+        &list_schema,
+        "{\"plugins\":[{\"name\":\"\",\"port\":1}]}",
+        JUCONF_STATUS_INVALID_VALUE,
+        "/plugins");
+    expect_json_failure_for_schema(
+        &list_schema,
+        "{\"plugins\":[{\"name\":1,\"port\":1}]}",
+        JUCONF_STATUS_INVALID_VALUE,
+        "/plugins");
+    expect_json_failure_for_schema(
+        &list_schema,
+        "{\"plugins\":[{\"name\":\"x\",\"port\":1},"
+        "{\"name\":\"x\",\"port\":2}]}",
+        JUCONF_STATUS_DUPLICATE_IDENTITY,
+        "/plugins/x");
+    expect_json_failure_for_schema(
+        &list_schema,
+        "{\"plugins\":[{\"name\":\"x\",\"port\":\"bad\"}]}",
+        JUCONF_STATUS_INVALID_VALUE,
+        "/plugins/x/port");
+    expect_json_failure_for_schema(
+        &list_schema,
+        "{\"plugins\":[{\"name\":\"x\",\"extra\":1}]}",
+        JUCONF_STATUS_UNKNOWN_FIELD,
+        "/plugins/x/extra");
+    expect_json_failure_for_schema(
+        &list_schema,
+        "{\"plugins\":[{\"name\":\"a\\u0000b\"}]}",
+        JUCONF_STATUS_INVALID_VALUE,
+        "/plugins");
+    expect_json_failure_for_schema(
+        &list_schema,
+        "{\"plugins\":[{\"name\":\"x\",\"port\":18446744073709551616}]}",
+        JUCONF_STATUS_INVALID_VALUE,
+        "/plugins/x/port");
+}
+
+static void
+test_enum_list_identity(void)
+{
+    juconf_node_desc enum_identity = plugin_name_desc;
+    juconf_node_desc item_children[2];
+    juconf_node_desc item = plugin_item_desc;
+    juconf_node_desc list = plugins_desc;
+    juconf_node_desc root_children[1];
+    juconf_node_desc root = list_root_desc;
+    juconf_schema_desc schema = list_schema;
+    static const char document[] =
+        "{\"plugins\":[{\"name\":\"inet\",\"port\":7}]}";
+    juconf_result *result = NULL;
+    juconf_result *validation;
+    juconf_tree *tree;
+    juconf_path *path;
+    const juconf_value *value;
+
+    enum_identity.leaf_type = JUCONF_LEAF_ENUM;
+    item_children[0] = enum_identity;
+    item_children[1] = plugin_port_desc;
+    item.children = item_children;
+    item.child_count = 2;
+    list.list_item = &item;
+    root_children[0] = list;
+    root.children = root_children;
+    root.child_count = 1;
+    schema.root = &root;
+
+    validation = juconf_schema_validate(&schema);
+    CHECK(validation != NULL);
+    CHECK(juconf_result_status(validation) == JUCONF_STATUS_OK);
+    juconf_result_destroy(validation);
+
+    tree = juconf_tree_from_json(
+        &schema, document, strlen(document), &result);
+    CHECK(tree != NULL);
+    CHECK(result == NULL);
+    path = juconf_path_create(
+        "/plugins/inet/name", strlen("/plugins/inet/name"), &result);
+    CHECK(path != NULL);
+    CHECK(result == NULL);
+    CHECK(juconf_tree_leaf_type_at(tree, path, &result) ==
+          JUCONF_LEAF_ENUM);
+    CHECK(result == NULL);
+    value = juconf_tree_get(tree, path, &result);
+    CHECK(value != NULL);
+    CHECK(result == NULL);
+    CHECK(strcmp(juconf_value_as_string(value, NULL), "inet") == 0);
+
+    juconf_path_destroy(path);
+    juconf_tree_destroy(tree);
+}
+
 static void
 test_declare_decode_and_inspect(void)
 {
@@ -487,6 +1319,169 @@ expect_schema_status(
 }
 
 static void
+expect_node_schema_status(
+    const juconf_node_desc *node,
+    juconf_status expected_status)
+{
+    juconf_node_desc root = root_desc;
+    juconf_schema_desc schema = config_schema;
+
+    root.children = node;
+    root.child_count = 1;
+    schema.root = &root;
+    expect_schema_status(&schema, expected_status);
+}
+
+static void
+test_schema_validation_covers_all_node_forms(void)
+{
+    juconf_node_desc invalid = servers_desc;
+    juconf_node_desc invalid_item = plugin_item_desc;
+    juconf_node_desc identity_nodes[1];
+    juconf_node_desc cyclic_map = servers_desc;
+    juconf_node_desc cyclic_list = plugins_desc;
+    juconf_node_desc cyclic_item = plugin_item_desc;
+    juconf_node_desc cyclic_item_children[1];
+    juconf_schema_desc schema = config_schema;
+    juconf_node_desc root = root_desc;
+
+    expect_schema_status(&map_schema, JUCONF_STATUS_OK);
+    expect_schema_status(&list_schema, JUCONF_STATUS_OK);
+    expect_schema_status(&typed_schema, JUCONF_STATUS_OK);
+
+    invalid = servers_desc;
+    invalid.dynamic_child = NULL;
+    expect_node_schema_status(&invalid, JUCONF_STATUS_INVALID_SCHEMA);
+
+    invalid = servers_desc;
+    invalid.children = &host_desc;
+    invalid.child_count = 1;
+    expect_node_schema_status(&invalid, JUCONF_STATUS_INVALID_SCHEMA);
+
+    invalid = servers_desc;
+    invalid.list_item = &server_item_desc;
+    expect_node_schema_status(&invalid, JUCONF_STATUS_INVALID_SCHEMA);
+
+    invalid = servers_desc;
+    invalid.identity_leaf = "name";
+    expect_node_schema_status(&invalid, JUCONF_STATUS_INVALID_SCHEMA);
+
+    invalid = servers_desc;
+    invalid.leaf_type = JUCONF_LEAF_STRING;
+    expect_node_schema_status(&invalid, JUCONF_STATUS_INVALID_SCHEMA);
+
+    cyclic_map = servers_desc;
+    cyclic_map.dynamic_child = &cyclic_map;
+    expect_node_schema_status(&cyclic_map, JUCONF_STATUS_INVALID_SCHEMA);
+
+    invalid = plugins_desc;
+    invalid.list_item = NULL;
+    expect_node_schema_status(&invalid, JUCONF_STATUS_INVALID_SCHEMA);
+
+    invalid = plugins_desc;
+    invalid.list_item = &host_desc;
+    expect_node_schema_status(&invalid, JUCONF_STATUS_INVALID_SCHEMA);
+
+    invalid = plugins_desc;
+    invalid.identity_leaf = NULL;
+    expect_node_schema_status(&invalid, JUCONF_STATUS_INVALID_SCHEMA);
+
+    invalid = plugins_desc;
+    invalid.identity_leaf = "";
+    expect_node_schema_status(&invalid, JUCONF_STATUS_INVALID_SCHEMA);
+
+    invalid = plugins_desc;
+    invalid.identity_leaf = "bad/name";
+    expect_node_schema_status(&invalid, JUCONF_STATUS_INVALID_SCHEMA);
+
+    invalid = plugins_desc;
+    invalid.identity_leaf = "missing";
+    expect_node_schema_status(&invalid, JUCONF_STATUS_INVALID_SCHEMA);
+
+    invalid = plugins_desc;
+    invalid.identity_leaf = "port";
+    expect_node_schema_status(&invalid, JUCONF_STATUS_INVALID_SCHEMA);
+
+    identity_nodes[0] = plugin_name_desc;
+    identity_nodes[0].leaf_type = JUCONF_LEAF_UINT64;
+    invalid_item.children = identity_nodes;
+    invalid_item.child_count = 1;
+    invalid = plugins_desc;
+    invalid.list_item = &invalid_item;
+    expect_node_schema_status(&invalid, JUCONF_STATUS_INVALID_SCHEMA);
+
+    identity_nodes[0] = plugin_name_desc;
+    identity_nodes[0].kind = JUCONF_NODE_OBJECT;
+    identity_nodes[0].leaf_type = 0;
+    invalid_item = plugin_item_desc;
+    invalid_item.children = identity_nodes;
+    invalid_item.child_count = 1;
+    invalid = plugins_desc;
+    invalid.list_item = &invalid_item;
+    expect_node_schema_status(&invalid, JUCONF_STATUS_INVALID_SCHEMA);
+
+    invalid = plugins_desc;
+    invalid.children = &host_desc;
+    invalid.child_count = 1;
+    expect_node_schema_status(&invalid, JUCONF_STATUS_INVALID_SCHEMA);
+
+    invalid = plugins_desc;
+    invalid.dynamic_child = &server_item_desc;
+    expect_node_schema_status(&invalid, JUCONF_STATUS_INVALID_SCHEMA);
+
+    invalid = plugins_desc;
+    invalid.leaf_type = JUCONF_LEAF_STRING;
+    expect_node_schema_status(&invalid, JUCONF_STATUS_INVALID_SCHEMA);
+
+    cyclic_list = plugins_desc;
+    cyclic_item = plugin_item_desc;
+    cyclic_item_children[0] = cyclic_list;
+    cyclic_item.children = cyclic_item_children;
+    cyclic_item.child_count = 1;
+    cyclic_list.list_item = &cyclic_item;
+    expect_node_schema_status(&cyclic_list, JUCONF_STATUS_INVALID_SCHEMA);
+
+    invalid = host_desc;
+    invalid.dynamic_child = &server_item_desc;
+    expect_node_schema_status(&invalid, JUCONF_STATUS_INVALID_SCHEMA);
+
+    invalid = host_desc;
+    invalid.list_item = &server_item_desc;
+    expect_node_schema_status(&invalid, JUCONF_STATUS_INVALID_SCHEMA);
+
+    invalid = host_desc;
+    invalid.identity_leaf = "name";
+    expect_node_schema_status(&invalid, JUCONF_STATUS_INVALID_SCHEMA);
+
+    invalid = host_desc;
+    invalid.leaf_type = (juconf_leaf_type)0;
+    expect_node_schema_status(&invalid, JUCONF_STATUS_INVALID_SCHEMA);
+
+    invalid = host_desc;
+    invalid.leaf_type = (juconf_leaf_type)7;
+    expect_node_schema_status(&invalid, JUCONF_STATUS_INVALID_SCHEMA);
+
+    root = root_desc;
+    root.kind = JUCONF_NODE_MAP;
+    root.children = NULL;
+    root.child_count = 0;
+    root.dynamic_child = &server_item_desc;
+    schema = config_schema;
+    schema.root = &root;
+    expect_schema_status(&schema, JUCONF_STATUS_INVALID_SCHEMA);
+
+    root = root_desc;
+    root.kind = JUCONF_NODE_LIST;
+    root.children = NULL;
+    root.child_count = 0;
+    root.list_item = &plugin_item_desc;
+    root.identity_leaf = "name";
+    schema = config_schema;
+    schema.root = &root;
+    expect_schema_status(&schema, JUCONF_STATUS_INVALID_SCHEMA);
+}
+
+static void
 test_schema_validation_rejects_invalid_descriptors(void)
 {
     juconf_node_desc child = host_desc;
@@ -575,7 +1570,7 @@ test_schema_validation_rejects_invalid_descriptors(void)
     expect_schema_status(&schema, JUCONF_STATUS_INVALID_SCHEMA);
 
     leaf = host_desc;
-    leaf.leaf_type = JUCONF_LEAF_INT64;
+    leaf.leaf_type = (juconf_leaf_type)99;
     root.children = &leaf;
     root.child_count = 1;
     schema.root = &root;
@@ -649,10 +1644,18 @@ test_schema_validation_rejects_invalid_descriptors(void)
 int
 main(void)
 {
+    test_int64_leaf_decode_and_accessor();
+    test_scalar_leaf_types_and_accessors();
+    test_numeric_ranges_and_wrong_storage_types();
+    test_map_decode_and_deterministic_navigation();
+    test_map_key_path_forms();
+    test_named_list_decode_order_and_identity_navigation();
+    test_enum_list_identity();
     test_declare_decode_and_inspect();
     test_strict_json_decoding();
     test_path_normalization_and_errors();
     test_tree_traversal_errors_and_borrowed_values();
+    test_schema_validation_covers_all_node_forms();
     test_schema_validation_rejects_invalid_descriptors();
     if (failures != 0) {
         fprintf(stderr, "%d test check(s) failed\n", failures);

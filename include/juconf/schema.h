@@ -184,6 +184,101 @@ juconf_schema_validate_node(
             JUCONF_STATUS_OK, "schema node is valid", NULL);
     }
 
+    if (node->kind == JUCONF_NODE_MAP) {
+        const juconf_node_desc **next_ancestors;
+        juconf_result *result;
+
+        if (node->dynamic_child == NULL || node->children != NULL ||
+            node->child_count != 0 || node->list_item != NULL ||
+            node->identity_leaf != NULL || node->leaf_type != 0) {
+            return juconf_result_new(
+                JUCONF_STATUS_INVALID_SCHEMA,
+                "map schema shape is invalid",
+                NULL);
+        }
+        if (ancestor_count >=
+            (size_t)-1 / sizeof(*next_ancestors)) {
+            return juconf_result_new(
+                JUCONF_STATUS_INTERNAL_ERROR, "out of memory", NULL);
+        }
+        next_ancestors = malloc(
+            (ancestor_count + 1) * sizeof(*next_ancestors));
+        if (next_ancestors == NULL) {
+            return juconf_result_new(
+                JUCONF_STATUS_INTERNAL_ERROR, "out of memory", NULL);
+        }
+        for (size_t i = 0; i < ancestor_count; ++i) {
+            next_ancestors[i] = ancestors[i];
+        }
+        next_ancestors[ancestor_count] = node;
+        result = juconf_schema_validate_node(
+            node->dynamic_child,
+            false,
+            next_ancestors,
+            ancestor_count + 1);
+        free(next_ancestors);
+        return result;
+    }
+
+    if (node->kind == JUCONF_NODE_LIST) {
+        const juconf_node_desc **next_ancestors;
+        const juconf_node_desc *identity;
+        juconf_result *result;
+
+        if (node->list_item == NULL || node->children != NULL ||
+            node->child_count != 0 || node->dynamic_child != NULL ||
+            node->leaf_type != 0 ||
+            !juconf_schema_name_valid(node->identity_leaf)) {
+            return juconf_result_new(
+                JUCONF_STATUS_INVALID_SCHEMA,
+                "list schema shape is invalid",
+                NULL);
+        }
+        if (ancestor_count >=
+            (size_t)-1 / sizeof(*next_ancestors)) {
+            return juconf_result_new(
+                JUCONF_STATUS_INTERNAL_ERROR, "out of memory", NULL);
+        }
+        next_ancestors = malloc(
+            (ancestor_count + 1) * sizeof(*next_ancestors));
+        if (next_ancestors == NULL) {
+            return juconf_result_new(
+                JUCONF_STATUS_INTERNAL_ERROR, "out of memory", NULL);
+        }
+        for (size_t i = 0; i < ancestor_count; ++i) {
+            next_ancestors[i] = ancestors[i];
+        }
+        next_ancestors[ancestor_count] = node;
+        result = juconf_schema_validate_node(
+            node->list_item,
+            false,
+            next_ancestors,
+            ancestor_count + 1);
+        free(next_ancestors);
+        if (juconf_result_status(result) != JUCONF_STATUS_OK) {
+            return result;
+        }
+        juconf_result_destroy(result);
+        if (node->list_item->kind != JUCONF_NODE_OBJECT) {
+            return juconf_result_new(
+                JUCONF_STATUS_INVALID_SCHEMA,
+                "list item schema must be an object",
+                NULL);
+        }
+        identity = juconf_schema_child_named(
+            node->list_item, node->identity_leaf);
+        if (identity == NULL || identity->kind != JUCONF_NODE_LEAF ||
+            (identity->leaf_type != JUCONF_LEAF_STRING &&
+             identity->leaf_type != JUCONF_LEAF_ENUM)) {
+            return juconf_result_new(
+                JUCONF_STATUS_INVALID_SCHEMA,
+                "list identity leaf is invalid",
+                NULL);
+        }
+        return juconf_result_new(
+            JUCONF_STATUS_OK, "schema node is valid", NULL);
+    }
+
     if (node->kind == JUCONF_NODE_LEAF) {
         if (node->children != NULL || node->child_count != 0 ||
             node->dynamic_child != NULL || node->list_item != NULL ||
@@ -193,7 +288,8 @@ juconf_schema_validate_node(
                 "leaf schema contains fields for another node form",
                 NULL);
         }
-        if (node->leaf_type != JUCONF_LEAF_STRING) {
+        if (node->leaf_type < JUCONF_LEAF_STRING ||
+            node->leaf_type > JUCONF_LEAF_ENUM) {
             return juconf_result_new(
                 JUCONF_STATUS_INVALID_SCHEMA,
                 "leaf storage type is invalid or unsupported",

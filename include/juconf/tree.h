@@ -46,6 +46,18 @@ juconf_value_as_string(
     const juconf_value *value,
     size_t *length);
 
+JUCONF_PUBLIC int64_t
+juconf_value_as_int64(const juconf_value *value);
+
+JUCONF_PUBLIC uint64_t
+juconf_value_as_uint64(const juconf_value *value);
+
+JUCONF_PUBLIC double
+juconf_value_as_double(const juconf_value *value);
+
+JUCONF_PUBLIC bool
+juconf_value_as_bool(const juconf_value *value);
+
 JUCONF_PUBLIC juconf_tree *
 juconf_tree_from_json(
     const juconf_schema_desc *schema,
@@ -82,6 +94,17 @@ juconf_tree_get(
     const juconf_path *path,
     juconf_result **result);
 
+/*
+ * Containers expose children in deterministic order:
+ * - objects use schema declaration order, independent of JSON key order;
+ * - maps use bytewise ascending key order; and
+ * - named lists preserve their stored order, with each list item named by its
+ *   identity value.
+ *
+ * Returned child names are owned by the tree. For a named list, the identity
+ * leaf name returned by juconf_tree_identity_leaf_at is owned by the static
+ * Configuration Schema.
+ */
 JUCONF_PUBLIC size_t
 juconf_tree_child_count(
     const juconf_tree *tree,
@@ -94,10 +117,18 @@ juconf_tree_child_name_at(
     const juconf_path *path,
     size_t index);
 
+JUCONF_PUBLIC const char *
+juconf_tree_identity_leaf_at(
+    const juconf_tree *tree,
+    const juconf_path *path,
+    juconf_result **result);
+
 #if defined(JUCONF_TREE_IMPLEMENTATION) || \
     defined(JUCONF_IMPLEMENTATION)
+#include <errno.h>
 #include <json-c/json.h>
 #include <limits.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -111,6 +142,12 @@ struct juconf_value {
     juconf_leaf_type type;
     char *text;
     size_t length;
+    union {
+        int64_t int64_value;
+        uint64_t uint64_value;
+        double double_value;
+        bool bool_value;
+    } data;
 };
 
 typedef struct juconf_tree_node {
@@ -131,6 +168,22 @@ typedef struct juconf_path_builder {
     size_t count;
     size_t capacity;
 } juconf_path_builder;
+
+typedef struct juconf_json_number_binding {
+    char *path;
+    const char *token;
+    size_t token_length;
+    bool is_integer;
+    bool is_negative;
+    const char *digits;
+    size_t digit_count;
+    struct juconf_json_number_binding *next;
+} juconf_json_number_binding;
+
+typedef struct juconf_json_number_bindings {
+    juconf_json_number_binding *first;
+    juconf_json_number_binding *last;
+} juconf_json_number_bindings;
 
 static void
 juconf_path_free_segments(char **segments, size_t count)
@@ -494,13 +547,47 @@ juconf_value_as_string(
     if (length != NULL) {
         *length = 0;
     }
-    if (value == NULL || value->type != JUCONF_LEAF_STRING) {
+    if (value == NULL ||
+        (value->type != JUCONF_LEAF_STRING &&
+         value->type != JUCONF_LEAF_ENUM)) {
         return NULL;
     }
     if (length != NULL) {
         *length = value->length;
     }
     return value->text;
+}
+
+int64_t
+juconf_value_as_int64(const juconf_value *value)
+{
+    return value != NULL && value->type == JUCONF_LEAF_INT64
+               ? value->data.int64_value
+               : 0;
+}
+
+uint64_t
+juconf_value_as_uint64(const juconf_value *value)
+{
+    return value != NULL && value->type == JUCONF_LEAF_UINT64
+               ? value->data.uint64_value
+               : 0;
+}
+
+double
+juconf_value_as_double(const juconf_value *value)
+{
+    return value != NULL && value->type == JUCONF_LEAF_DOUBLE
+               ? value->data.double_value
+               : 0.0;
+}
+
+bool
+juconf_value_as_bool(const juconf_value *value)
+{
+    return value != NULL && value->type == JUCONF_LEAF_BOOL
+               ? value->data.bool_value
+               : false;
 }
 
 static juconf_tree_node *
@@ -536,14 +623,23 @@ juconf_tree_node_destroy(juconf_tree_node *node)
 }
 
 static void
-juconf_tree_node_append(
+juconf_tree_node_attach(
     juconf_tree_node *parent,
     juconf_tree_node *child)
 {
     juconf_tree_node **position = &parent->children;
-    while (*position != NULL) {
-        position = &(*position)->next;
+
+    if (parent->schema->kind == JUCONF_NODE_MAP) {
+        while (*position != NULL &&
+               strcmp((*position)->name, child->name) < 0) {
+            position = &(*position)->next;
+        }
+    } else {
+        while (*position != NULL) {
+            position = &(*position)->next;
+        }
     }
+    child->next = *position;
     *position = child;
 }
 
@@ -599,6 +695,130 @@ juconf_path_builder_text(const juconf_path_builder *builder)
     return text;
 }
 
+static void
+juconf_json_number_bindings_release(
+    juconf_json_number_bindings *bindings)
+{
+    juconf_json_number_binding *binding;
+
+    if (bindings == NULL) {
+        return;
+    }
+    binding = bindings->first;
+    while (binding != NULL) {
+        juconf_json_number_binding *next = binding->next;
+        free(binding->path);
+        free(binding);
+        binding = next;
+    }
+    bindings->first = NULL;
+    bindings->last = NULL;
+}
+
+static bool
+juconf_json_number_bindings_append(
+    juconf_json_number_bindings *bindings,
+    const juconf_path_builder *builder,
+    const char *token,
+    size_t token_length,
+    bool is_integer,
+    bool is_negative,
+    const char *digits,
+    size_t digit_count)
+{
+    juconf_json_number_binding *binding;
+
+    if (bindings == NULL || builder == NULL) {
+        return false;
+    }
+    binding = calloc(1, sizeof(*binding));
+    if (binding == NULL) {
+        return false;
+    }
+    binding->path = juconf_path_builder_text(builder);
+    if (binding->path == NULL) {
+        free(binding);
+        return false;
+    }
+    binding->token = token;
+    binding->token_length = token_length;
+    binding->is_integer = is_integer;
+    binding->is_negative = is_negative;
+    binding->digits = digits;
+    binding->digit_count = digit_count;
+    if (bindings->last == NULL) {
+        bindings->first = binding;
+    } else {
+        bindings->last->next = binding;
+    }
+    bindings->last = binding;
+    return true;
+}
+
+static const juconf_json_number_binding *
+juconf_json_number_binding_find(
+    const juconf_json_number_bindings *bindings,
+    const juconf_path_builder *builder)
+{
+    char *path;
+    const juconf_json_number_binding *binding;
+
+    if (bindings == NULL || builder == NULL) {
+        return NULL;
+    }
+    path = juconf_path_builder_text(builder);
+    if (path == NULL) {
+        return NULL;
+    }
+    for (binding = bindings->first;
+         binding != NULL;
+         binding = binding->next) {
+        if (strcmp(binding->path, path) == 0) {
+            break;
+        }
+    }
+    free(path);
+    return binding;
+}
+
+static uint64_t
+juconf_json_digits_value(const char *digits, size_t count)
+{
+    uint64_t value = 0;
+
+    for (size_t i = 0; i < count; ++i) {
+        value = value * 10 + (uint64_t)(digits[i] - '0');
+    }
+    return value;
+}
+
+static bool
+juconf_json_token_to_double(
+    const char *token,
+    size_t length,
+    double *decoded)
+{
+    char *terminated;
+    char *end;
+    double value;
+
+    terminated = malloc(length + 1);
+    if (terminated == NULL) {
+        return false;
+    }
+    memcpy(terminated, token, length);
+    terminated[length] = '\0';
+    errno = 0;
+    value = strtod(terminated, &end);
+    if (end != terminated + length || !isfinite(value)) {
+        free(terminated);
+        return false;
+    }
+    free(terminated);
+    *decoded = value;
+    return true;
+}
+
 static bool
 juconf_tree_decode_error(
     juconf_status status,
@@ -619,6 +839,7 @@ juconf_tree_restore_node(
     juconf_tree_node *node,
     json_object *object,
     juconf_path_builder *builder,
+    const juconf_json_number_bindings *numbers,
     juconf_result **result);
 
 static bool
@@ -626,6 +847,7 @@ juconf_tree_restore_object(
     juconf_tree_node *node,
     json_object *object,
     juconf_path_builder *builder,
+    const juconf_json_number_bindings *numbers,
     juconf_result **result)
 {
     if (object == NULL || !json_object_is_type(object, json_type_object)) {
@@ -683,9 +905,9 @@ juconf_tree_restore_object(
                 builder,
                 result);
         }
-        juconf_tree_node_append(node, child_node);
+        juconf_tree_node_attach(node, child_node);
         if (!juconf_tree_restore_node(
-                child_node, child_object, builder, result)) {
+                child_node, child_object, builder, numbers, result)) {
             --builder->count;
             return false;
         }
@@ -699,33 +921,140 @@ juconf_tree_restore_node(
     juconf_tree_node *node,
     json_object *object,
     juconf_path_builder *builder,
+    const juconf_json_number_bindings *numbers,
     juconf_result **result)
 {
     if (node->schema->kind == JUCONF_NODE_OBJECT) {
         return juconf_tree_restore_object(
-            node, object, builder, result);
+            node, object, builder, numbers, result);
+    }
+    if (node->schema->kind == JUCONF_NODE_MAP) {
+        if (object == NULL || !json_object_is_type(object, json_type_object)) {
+            return juconf_tree_decode_error(
+                JUCONF_STATUS_INVALID_VALUE,
+                "configuration map has the wrong shape",
+                builder,
+                result);
+        }
+
+        json_object_object_foreach(object, key, child) {
+            const juconf_node_desc *child_schema =
+                node->schema->dynamic_child;
+            juconf_tree_node *child_node;
+
+            if (key == NULL || key[0] == '\0') {
+                return juconf_tree_decode_error(
+                    JUCONF_STATUS_INVALID_VALUE,
+                    "configuration map key is empty",
+                    builder,
+                    result);
+            }
+            if (!juconf_path_builder_push(builder, key)) {
+                return juconf_tree_decode_error(
+                    JUCONF_STATUS_INTERNAL_ERROR,
+                    "out of memory",
+                    builder,
+                    result);
+            }
+            child_node = juconf_tree_node_new(child_schema, key);
+            if (child_node == NULL) {
+                --builder->count;
+                return juconf_tree_decode_error(
+                    JUCONF_STATUS_INTERNAL_ERROR,
+                    "out of memory",
+                    builder,
+                    result);
+            }
+            juconf_tree_node_attach(node, child_node);
+            if (!juconf_tree_restore_node(
+                    child_node, child, builder, numbers, result)) {
+                --builder->count;
+                return false;
+            }
+            --builder->count;
+        }
+        return true;
+    }
+    if (node->schema->kind == JUCONF_NODE_LIST) {
+        size_t item_count;
+        json_object *identity_object;
+
+        if (object == NULL || !json_object_is_type(object, json_type_array)) {
+            return juconf_tree_decode_error(
+                JUCONF_STATUS_INVALID_VALUE,
+                "configuration list has the wrong shape",
+                builder,
+                result);
+        }
+        item_count = json_object_array_length(object);
+        for (size_t i = 0; i < item_count; ++i) {
+            json_object *item = json_object_array_get_idx(object, i);
+            const char *identity;
+            int identity_length;
+            juconf_tree_node *item_node;
+
+            if (item == NULL ||
+                !json_object_is_type(item, json_type_object) ||
+                !json_object_object_get_ex(
+                    item,
+                    node->schema->identity_leaf,
+                    &identity_object) ||
+                !json_object_is_type(identity_object, json_type_string)) {
+                return juconf_tree_decode_error(
+                    JUCONF_STATUS_INVALID_VALUE,
+                    "configuration list item has an invalid identity",
+                    builder,
+                    result);
+            }
+            identity = json_object_get_string(identity_object);
+            identity_length = json_object_get_string_len(identity_object);
+            if (identity == NULL || identity_length <= 0 ||
+                memchr(identity, '\0', (size_t)identity_length) != NULL) {
+                return juconf_tree_decode_error(
+                    JUCONF_STATUS_INVALID_VALUE,
+                    "configuration list item has an invalid identity",
+                    builder,
+                    result);
+            }
+            if (!juconf_path_builder_push(builder, identity)) {
+                return juconf_tree_decode_error(
+                    JUCONF_STATUS_INTERNAL_ERROR,
+                    "out of memory",
+                    builder,
+                    result);
+            }
+            if (juconf_tree_node_child(node, identity) != NULL) {
+                juconf_tree_decode_error(
+                    JUCONF_STATUS_DUPLICATE_IDENTITY,
+                    "configuration list contains a duplicate identity",
+                    builder,
+                    result);
+                --builder->count;
+                return false;
+            }
+            item_node =
+                juconf_tree_node_new(node->schema->list_item, identity);
+            if (item_node == NULL) {
+                --builder->count;
+                return juconf_tree_decode_error(
+                    JUCONF_STATUS_INTERNAL_ERROR,
+                    "out of memory",
+                    builder,
+                    result);
+            }
+            juconf_tree_node_attach(node, item_node);
+            if (!juconf_tree_restore_object(
+                    item_node, item, builder, numbers, result)) {
+                --builder->count;
+                return false;
+            }
+            --builder->count;
+        }
+        return true;
     }
     if (node->schema->kind == JUCONF_NODE_LEAF) {
-        const char *text;
-        int text_length;
         juconf_value *value;
 
-        if (object == NULL || !json_object_is_type(object, json_type_string)) {
-            return juconf_tree_decode_error(
-                JUCONF_STATUS_INVALID_VALUE,
-                "configuration leaf has the wrong storage type",
-                builder,
-                result);
-        }
-        text = json_object_get_string(object);
-        text_length = json_object_get_string_len(object);
-        if (text == NULL || text_length < 0) {
-            return juconf_tree_decode_error(
-                JUCONF_STATUS_INVALID_VALUE,
-                "configuration leaf string is invalid",
-                builder,
-                result);
-        }
         value = calloc(1, sizeof(*value));
         if (value == NULL) {
             return juconf_tree_decode_error(
@@ -735,18 +1064,138 @@ juconf_tree_restore_node(
                 result);
         }
         value->type = node->schema->leaf_type;
-        value->length = (size_t)text_length;
-        value->text = juconf_string_copy(text, value->length);
-        if (value->text == NULL) {
-            free(value);
-            return juconf_tree_decode_error(
-                JUCONF_STATUS_INTERNAL_ERROR,
-                "out of memory",
-                builder,
-                result);
+        if (node->schema->leaf_type == JUCONF_LEAF_STRING ||
+            node->schema->leaf_type == JUCONF_LEAF_ENUM) {
+            const char *text;
+            int text_length;
+
+            if (object == NULL ||
+                !json_object_is_type(object, json_type_string)) {
+                free(value);
+                return juconf_tree_decode_error(
+                    JUCONF_STATUS_INVALID_VALUE,
+                    "configuration leaf has the wrong storage type",
+                    builder,
+                    result);
+            }
+            text = json_object_get_string(object);
+            text_length = json_object_get_string_len(object);
+            if (text == NULL || text_length < 0) {
+                free(value);
+                return juconf_tree_decode_error(
+                    JUCONF_STATUS_INVALID_VALUE,
+                    "configuration leaf string is invalid",
+                    builder,
+                    result);
+            }
+            value->length = (size_t)text_length;
+            value->text = juconf_string_copy(text, value->length);
+            if (value->text == NULL) {
+                free(value);
+                return juconf_tree_decode_error(
+                    JUCONF_STATUS_INTERNAL_ERROR,
+                    "out of memory",
+                    builder,
+                    result);
+            }
+            node->value = value;
+            return true;
         }
-        node->value = value;
-        return true;
+        if (node->schema->leaf_type == JUCONF_LEAF_INT64) {
+            const juconf_json_number_binding *number =
+                juconf_json_number_binding_find(numbers, builder);
+            int64_t decoded;
+            uint64_t magnitude;
+
+            if (number == NULL || !number->is_integer) {
+                free(value);
+                return juconf_tree_decode_error(
+                    JUCONF_STATUS_INVALID_VALUE,
+                    "configuration leaf has the wrong storage type",
+                    builder,
+                    result);
+            }
+            magnitude =
+                juconf_json_digits_value(number->digits, number->digit_count);
+            if (number->is_negative) {
+                if (magnitude == (uint64_t)INT64_MAX + 1) {
+                    decoded = INT64_MIN;
+                } else {
+                    decoded = -(int64_t)magnitude;
+                }
+            } else {
+                decoded = (int64_t)magnitude;
+            }
+            value->data.int64_value = decoded;
+            node->value = value;
+            return true;
+        }
+        if (node->schema->leaf_type == JUCONF_LEAF_UINT64) {
+            const juconf_json_number_binding *number =
+                juconf_json_number_binding_find(numbers, builder);
+
+            if (number == NULL || !number->is_integer) {
+                free(value);
+                return juconf_tree_decode_error(
+                    JUCONF_STATUS_INVALID_VALUE,
+                    "configuration leaf has the wrong storage type",
+                    builder,
+                    result);
+            }
+            value->data.uint64_value = number->is_negative
+                                           ? 0
+                                           : juconf_json_digits_value(
+                                                 number->digits,
+                                                 number->digit_count);
+            node->value = value;
+            return true;
+        }
+        if (node->schema->leaf_type == JUCONF_LEAF_DOUBLE) {
+            const juconf_json_number_binding *number =
+                juconf_json_number_binding_find(numbers, builder);
+            double decoded;
+
+            if (number == NULL) {
+                free(value);
+                return juconf_tree_decode_error(
+                    JUCONF_STATUS_INVALID_VALUE,
+                    "configuration leaf has the wrong storage type",
+                    builder,
+                    result);
+            }
+            if (!juconf_json_token_to_double(
+                    number->token, number->token_length, &decoded)) {
+                free(value);
+                return juconf_tree_decode_error(
+                    JUCONF_STATUS_INVALID_VALUE,
+                    "configuration leaf has an unsupported numeric value",
+                    builder,
+                    result);
+            }
+            value->data.double_value = decoded;
+            node->value = value;
+            return true;
+        }
+        if (node->schema->leaf_type == JUCONF_LEAF_BOOL) {
+            if (object == NULL ||
+                !json_object_is_type(object, json_type_boolean)) {
+                free(value);
+                return juconf_tree_decode_error(
+                    JUCONF_STATUS_INVALID_VALUE,
+                    "configuration leaf has the wrong storage type",
+                    builder,
+                    result);
+            }
+            value->data.bool_value = json_object_get_boolean(object) != 0;
+            node->value = value;
+            return true;
+        }
+        free(value);
+        return juconf_tree_decode_error(
+            JUCONF_STATUS_INVALID_SCHEMA,
+            "schema leaf storage type is unsupported",
+            builder,
+            result);
     }
     return juconf_tree_decode_error(
         JUCONF_STATUS_INVALID_SCHEMA,
@@ -938,15 +1387,157 @@ juconf_json_key_set_append(
     return true;
 }
 
+typedef struct juconf_json_scan_context {
+    const juconf_node_desc *schema;
+    json_object *dom;
+    juconf_path_builder *builder;
+    juconf_json_number_bindings *bindings;
+    juconf_result **numeric_error;
+} juconf_json_scan_context;
+
+static bool
+juconf_json_delimiter(char character)
+{
+    return character == ' ' || character == '\t' ||
+           character == '\r' || character == '\n' ||
+           character == ',' || character == ']' || character == '}';
+}
+
+static bool
+juconf_json_scan_literal(
+    const char **cursor,
+    const char *end,
+    const char *literal)
+{
+    size_t length = strlen(literal);
+    const char *current = *cursor;
+
+    if ((size_t)(end - current) < length ||
+        memcmp(current, literal, length) != 0) {
+        return false;
+    }
+    if (current + length < end &&
+        !juconf_json_delimiter(current[length])) {
+        return false;
+    }
+    *cursor = current + length;
+    return true;
+}
+
+static bool
+juconf_json_scan_number(
+    const char **cursor,
+    const char *end,
+    bool *is_integer,
+    bool *is_negative,
+    const char **digits,
+    size_t *digit_count)
+{
+    const char *current = *cursor;
+    bool integer = true;
+    bool negative = false;
+    const char *number_digits;
+    size_t digits_length = 0;
+
+    if (current < end && *current == '-') {
+        negative = true;
+        ++current;
+    }
+    if (current >= end) {
+        return false;
+    }
+    number_digits = current;
+    if (*current == '0') {
+        ++current;
+        digits_length = 1;
+        if (current < end && *current >= '0' && *current <= '9') {
+            return false;
+        }
+    } else if (*current >= '1' && *current <= '9') {
+        while (current < end && *current >= '0' && *current <= '9') {
+            ++current;
+            ++digits_length;
+        }
+    } else {
+        return false;
+    }
+    if (current < end && *current == '.') {
+        integer = false;
+        ++current;
+        if (current >= end || *current < '0' || *current > '9') {
+            return false;
+        }
+        while (current < end && *current >= '0' && *current <= '9') {
+            ++current;
+        }
+    }
+    if (current < end && (*current == 'e' || *current == 'E')) {
+        integer = false;
+        ++current;
+        if (current < end && (*current == '+' || *current == '-')) {
+            ++current;
+        }
+        if (current >= end || *current < '0' || *current > '9') {
+            return false;
+        }
+        while (current < end && *current >= '0' && *current <= '9') {
+            ++current;
+        }
+    }
+    *cursor = current;
+    *is_integer = integer;
+    *is_negative = negative;
+    *digits = number_digits;
+    *digit_count = digits_length;
+    return true;
+}
+
+static bool
+juconf_json_integer_fits_leaf(
+    juconf_leaf_type leaf_type,
+    bool is_negative,
+    const char *digits,
+    size_t digit_count)
+{
+    uint64_t limit;
+    uint64_t value = 0;
+
+    if (leaf_type == JUCONF_LEAF_UINT64 && is_negative) {
+        for (size_t i = 0; i < digit_count; ++i) {
+            if (digits[i] != '0') {
+                return false;
+            }
+        }
+        return true;
+    }
+    if (leaf_type == JUCONF_LEAF_INT64) {
+        limit = is_negative
+                    ? (uint64_t)INT64_MAX + 1
+                    : (uint64_t)INT64_MAX;
+    } else {
+        limit = UINT64_MAX;
+    }
+    for (size_t i = 0; i < digit_count; ++i) {
+        uint64_t digit = (uint64_t)(digits[i] - '0');
+        if (value > (limit - digit) / 10) {
+            return false;
+        }
+        value = value * 10 + digit;
+    }
+    return true;
+}
+
 static juconf_json_scan_status
 juconf_json_scan_value(
     const char **cursor,
-    const char *end);
+    const char *end,
+    const juconf_json_scan_context *context);
 
 static juconf_json_scan_status
 juconf_json_scan_object(
     const char **cursor,
-    const char *end)
+    const char *end,
+    const juconf_json_scan_context *context)
 {
     const char *current = *cursor + 1;
     juconf_json_key_set keys = {NULL, 0, 0};
@@ -961,6 +1552,10 @@ juconf_json_scan_object(
         const char *key_start;
         char *decoded = NULL;
         size_t decoded_length = 0;
+        const juconf_node_desc *child_schema = NULL;
+        json_object *child_dom = NULL;
+        juconf_json_scan_context child_context;
+        bool pushed = false;
 
         juconf_json_skip_whitespace(&current, end);
         if (current >= end || *current != '"') {
@@ -995,6 +1590,20 @@ juconf_json_scan_object(
             break;
         }
 
+        if (decoded_length != 0 && context->schema != NULL) {
+            if (context->schema->kind == JUCONF_NODE_OBJECT) {
+                child_schema = juconf_schema_child_named(
+                    context->schema, decoded);
+            } else if (context->schema->kind == JUCONF_NODE_MAP) {
+                child_schema = context->schema->dynamic_child;
+            }
+        }
+        if (child_schema != NULL && context->dom != NULL &&
+            json_object_is_type(context->dom, json_type_object)) {
+            (void)json_object_object_get_ex(
+                context->dom, decoded, &child_dom);
+        }
+
         juconf_json_skip_whitespace(&current, end);
         if (current >= end || *current != ':') {
             status = JUCONF_JSON_SCAN_INVALID_SYNTAX;
@@ -1002,7 +1611,21 @@ juconf_json_scan_object(
         }
         ++current;
         juconf_json_skip_whitespace(&current, end);
-        status = juconf_json_scan_value(&current, end);
+        child_context = *context;
+        child_context.schema = child_schema;
+        child_context.dom = child_dom;
+        if (decoded_length != 0 && context->builder != NULL) {
+            if (!juconf_path_builder_push(context->builder, decoded)) {
+                status = JUCONF_JSON_SCAN_INTERNAL_ERROR;
+                break;
+            }
+            pushed = true;
+        }
+        status = juconf_json_scan_value(
+            &current, end, &child_context);
+        if (pushed) {
+            --context->builder->count;
+        }
         if (status != JUCONF_JSON_SCAN_OK) {
             break;
         }
@@ -1030,9 +1653,11 @@ juconf_json_scan_object(
 static juconf_json_scan_status
 juconf_json_scan_array(
     const char **cursor,
-    const char *end)
+    const char *end,
+    const juconf_json_scan_context *context)
 {
     const char *current = *cursor + 1;
+    size_t index = 0;
 
     juconf_json_skip_whitespace(&current, end);
     if (current < end && *current == ']') {
@@ -1040,11 +1665,54 @@ juconf_json_scan_array(
         return JUCONF_JSON_SCAN_OK;
     }
     for (;;) {
-        juconf_json_scan_status status =
-            juconf_json_scan_value(&current, end);
+        juconf_json_scan_context child_context = *context;
+        bool pushed = false;
+        juconf_json_scan_status status;
+
+        child_context.schema = NULL;
+        child_context.dom = NULL;
+        if (context->schema != NULL &&
+            context->schema->kind == JUCONF_NODE_LIST &&
+            context->dom != NULL &&
+            json_object_is_type(context->dom, json_type_array) &&
+            index < json_object_array_length(context->dom)) {
+            json_object *item_dom =
+                json_object_array_get_idx(context->dom, index);
+            json_object *identity_object = NULL;
+
+            if (item_dom != NULL &&
+                json_object_is_type(item_dom, json_type_object) &&
+                json_object_object_get_ex(
+                    item_dom,
+                    context->schema->identity_leaf,
+                    &identity_object) &&
+                json_object_is_type(identity_object, json_type_string)) {
+                const char *identity =
+                    json_object_get_string(identity_object);
+                int identity_length =
+                    json_object_get_string_len(identity_object);
+                if (identity != NULL && identity_length > 0 &&
+                    memchr(identity, '\0', (size_t)identity_length) == NULL) {
+                    if (context->builder != NULL &&
+                        !juconf_path_builder_push(
+                            context->builder, identity)) {
+                        return JUCONF_JSON_SCAN_INTERNAL_ERROR;
+                    }
+                    pushed = context->builder != NULL;
+                    child_context.schema = context->schema->list_item;
+                    child_context.dom = item_dom;
+                }
+            }
+        }
+        status = juconf_json_scan_value(
+            &current, end, &child_context);
+        if (pushed) {
+            --context->builder->count;
+        }
         if (status != JUCONF_JSON_SCAN_OK) {
             return status;
         }
+        ++index;
         juconf_json_skip_whitespace(&current, end);
         if (current >= end) {
             return JUCONF_JSON_SCAN_INVALID_SYNTAX;
@@ -1065,42 +1733,125 @@ juconf_json_scan_array(
 static juconf_json_scan_status
 juconf_json_scan_value(
     const char **cursor,
-    const char *end)
+    const char *end,
+    const juconf_json_scan_context *context)
 {
     const char *current = *cursor;
     if (current >= end) {
         return JUCONF_JSON_SCAN_INVALID_SYNTAX;
     }
     if (*current == '{') {
-        return juconf_json_scan_object(cursor, end);
+        return juconf_json_scan_object(cursor, end, context);
     }
     if (*current == '[') {
-        return juconf_json_scan_array(cursor, end);
+        return juconf_json_scan_array(cursor, end, context);
     }
     if (*current == '"') {
-        return juconf_json_skip_string(cursor, end)
+        const char *start = current;
+        char *decoded = NULL;
+        size_t decoded_length = 0;
+        if (!juconf_json_skip_string(&current, end) ||
+            !juconf_json_decode_string(
+                start,
+                (size_t)(current - start),
+                &decoded,
+                &decoded_length)) {
+            free(decoded);
+            return JUCONF_JSON_SCAN_INVALID_SYNTAX;
+        }
+        free(decoded);
+        *cursor = current;
+        return JUCONF_JSON_SCAN_OK;
+    }
+    if (*current == 't') {
+        return juconf_json_scan_literal(cursor, end, "true")
                    ? JUCONF_JSON_SCAN_OK
                    : JUCONF_JSON_SCAN_INVALID_SYNTAX;
     }
-    while (current < end && *current != ' ' && *current != '\t' &&
-           *current != '\r' && *current != '\n' &&
-           *current != ',' && *current != ']' && *current != '}') {
-        ++current;
+    if (*current == 'f') {
+        return juconf_json_scan_literal(cursor, end, "false")
+                   ? JUCONF_JSON_SCAN_OK
+                   : JUCONF_JSON_SCAN_INVALID_SYNTAX;
     }
-    if (current == *cursor) {
-        return JUCONF_JSON_SCAN_INVALID_SYNTAX;
+    if (*current == 'n') {
+        return juconf_json_scan_literal(cursor, end, "null")
+                   ? JUCONF_JSON_SCAN_OK
+                   : JUCONF_JSON_SCAN_INVALID_SYNTAX;
     }
-    *cursor = current;
-    return JUCONF_JSON_SCAN_OK;
+    if (*current == '-' || (*current >= '0' && *current <= '9')) {
+        const char *number_start = current;
+        bool is_integer = false;
+        bool is_negative = false;
+        const char *digits = NULL;
+        size_t digit_count = 0;
+
+        if (!juconf_json_scan_number(
+                &current,
+                end,
+                &is_integer,
+                &is_negative,
+                &digits,
+                &digit_count)) {
+            return JUCONF_JSON_SCAN_INVALID_SYNTAX;
+        }
+        *cursor = current;
+        if (context->schema != NULL &&
+            context->schema->kind == JUCONF_NODE_LEAF &&
+            (context->schema->leaf_type == JUCONF_LEAF_INT64 ||
+             context->schema->leaf_type == JUCONF_LEAF_UINT64 ||
+             context->schema->leaf_type == JUCONF_LEAF_DOUBLE)) {
+            bool fits = true;
+
+            if (is_integer &&
+                (context->schema->leaf_type == JUCONF_LEAF_INT64 ||
+                 context->schema->leaf_type == JUCONF_LEAF_UINT64)) {
+                fits = juconf_json_integer_fits_leaf(
+                    context->schema->leaf_type,
+                    is_negative,
+                    digits,
+                    digit_count);
+            }
+            if (!fits) {
+                if (context->numeric_error != NULL &&
+                    *context->numeric_error == NULL) {
+                    juconf_tree_decode_error(
+                        JUCONF_STATUS_INVALID_VALUE,
+                        "configuration leaf has an unsupported numeric value",
+                        context->builder,
+                        context->numeric_error);
+                }
+            } else if ((context->numeric_error == NULL ||
+                        *context->numeric_error == NULL) &&
+                       !juconf_json_number_bindings_append(
+                           context->bindings,
+                           context->builder,
+                           number_start,
+                           (size_t)(current - number_start),
+                           is_integer,
+                           is_negative,
+                           digits,
+                           digit_count)) {
+                return JUCONF_JSON_SCAN_INTERNAL_ERROR;
+            }
+        }
+        return JUCONF_JSON_SCAN_OK;
+    }
+    return JUCONF_JSON_SCAN_INVALID_SYNTAX;
 }
 
 static juconf_json_scan_status
-juconf_json_check_duplicate_object_keys(
+juconf_json_validate_syntax_and_ranges(
+    const juconf_node_desc *schema,
+    json_object *parsed,
     const char *json,
-    size_t length)
+    size_t length,
+    juconf_json_number_bindings *bindings,
+    juconf_result **numeric_error)
 {
     const char *cursor;
     const char *end;
+    juconf_json_scan_context context;
+    juconf_path_builder builder = {NULL, 0, 0};
     juconf_json_scan_status status;
 
     if (json == NULL || length == 0) {
@@ -1109,7 +1860,13 @@ juconf_json_check_duplicate_object_keys(
     end = json + length;
     cursor = json;
     juconf_json_skip_whitespace(&cursor, end);
-    status = juconf_json_scan_value(&cursor, end);
+    context.schema = schema;
+    context.dom = parsed;
+    context.builder = &builder;
+    context.bindings = bindings;
+    context.numeric_error = numeric_error;
+    status = juconf_json_scan_value(&cursor, end, &context);
+    free(builder.segments);
     if (status != JUCONF_JSON_SCAN_OK) {
         return status;
     }
@@ -1132,6 +1889,8 @@ juconf_tree_from_json(
     enum json_tokener_error parse_error;
     size_t parse_end;
     juconf_json_scan_status scan_status;
+    juconf_result *numeric_error = NULL;
+    juconf_json_number_bindings bindings = {NULL, NULL};
     juconf_tree *tree = NULL;
     juconf_tree_node *root = NULL;
     juconf_path_builder builder = {NULL, 0, 0};
@@ -1193,8 +1952,7 @@ juconf_tree_from_json(
         }
         return NULL;
     }
-    json_tokener_set_flags(
-        tokener, JSON_TOKENER_STRICT | JSON_TOKENER_VALIDATE_UTF8);
+    json_tokener_set_flags(tokener, JSON_TOKENER_VALIDATE_UTF8);
     parsed = json_tokener_parse_ex(tokener, terminated, (int)length);
     parse_error = json_tokener_get_error(tokener);
     parse_end = json_tokener_get_parse_end(tokener);
@@ -1213,8 +1971,17 @@ juconf_tree_from_json(
         }
         return NULL;
     }
-    scan_status = juconf_json_check_duplicate_object_keys(bytes, length);
+    scan_status = juconf_json_validate_syntax_and_ranges(
+        schema->root,
+        parsed,
+        bytes,
+        length,
+        &bindings,
+        &numeric_error);
     if (scan_status != JUCONF_JSON_SCAN_OK) {
+        juconf_json_number_bindings_release(&bindings);
+        juconf_result_destroy(numeric_error);
+        numeric_error = NULL;
         json_object_put(parsed);
         if (result != NULL) {
             if (scan_status == JUCONF_JSON_SCAN_DUPLICATE) {
@@ -1241,9 +2008,20 @@ juconf_tree_from_json(
         }
         return NULL;
     }
+    if (numeric_error != NULL) {
+        juconf_json_number_bindings_release(&bindings);
+        json_object_put(parsed);
+        if (result != NULL) {
+            *result = numeric_error;
+        } else {
+            juconf_result_destroy(numeric_error);
+        }
+        return NULL;
+    }
 
     tree = calloc(1, sizeof(*tree));
     if (tree == NULL) {
+        juconf_json_number_bindings_release(&bindings);
         json_object_put(parsed);
         if (result != NULL) {
             *result = juconf_result_new(
@@ -1254,6 +2032,7 @@ juconf_tree_from_json(
     tree->schema = schema;
     root = juconf_tree_node_new(schema->root, schema->root->name);
     if (root == NULL) {
+        juconf_json_number_bindings_release(&bindings);
         free(tree);
         json_object_put(parsed);
         if (result != NULL) {
@@ -1264,12 +2043,15 @@ juconf_tree_from_json(
     }
     tree->root = root;
 
-    if (!juconf_tree_restore_node(root, parsed, &builder, result)) {
+    if (!juconf_tree_restore_node(
+            root, parsed, &builder, &bindings, result)) {
+        juconf_json_number_bindings_release(&bindings);
         free(builder.segments);
         juconf_tree_destroy(tree);
         json_object_put(parsed);
         return NULL;
     }
+    juconf_json_number_bindings_release(&bindings);
     free(builder.segments);
     json_object_put(parsed);
     return tree;
@@ -1303,9 +2085,13 @@ juconf_tree_resolve_node(
     }
     node = tree->root;
     for (size_t i = 0; i < path->segment_count; ++i) {
-        if (node->schema->kind != JUCONF_NODE_OBJECT ||
-            juconf_schema_child_named(node->schema, path->segments[i]) ==
-                NULL) {
+        if (node->schema->kind == JUCONF_NODE_OBJECT) {
+            if (juconf_schema_child_named(
+                    node->schema, path->segments[i]) == NULL) {
+                return NULL;
+            }
+        } else if (node->schema->kind != JUCONF_NODE_MAP &&
+                   node->schema->kind != JUCONF_NODE_LIST) {
             return NULL;
         }
         node = juconf_tree_node_child(node, path->segments[i]);
@@ -1451,7 +2237,10 @@ juconf_tree_child_count(
         return 0;
     }
     node = juconf_tree_resolve_node(tree, path);
-    if (node == NULL || node->schema->kind != JUCONF_NODE_OBJECT) {
+    if (node == NULL ||
+        (node->schema->kind != JUCONF_NODE_OBJECT &&
+         node->schema->kind != JUCONF_NODE_MAP &&
+         node->schema->kind != JUCONF_NODE_LIST)) {
         if (result != NULL) {
             *result = juconf_tree_path_failure(
                 path, "path does not name an existing object");
@@ -1473,7 +2262,10 @@ juconf_tree_child_name_at(
     size_t index)
 {
     juconf_tree_node *node = juconf_tree_resolve_node(tree, path);
-    if (node == NULL || node->schema->kind != JUCONF_NODE_OBJECT) {
+    if (node == NULL ||
+        (node->schema->kind != JUCONF_NODE_OBJECT &&
+         node->schema->kind != JUCONF_NODE_MAP &&
+         node->schema->kind != JUCONF_NODE_LIST)) {
         return NULL;
     }
     for (const juconf_tree_node *child = node->children;
@@ -1485,6 +2277,38 @@ juconf_tree_child_name_at(
         --index;
     }
     return NULL;
+}
+
+const char *
+juconf_tree_identity_leaf_at(
+    const juconf_tree *tree,
+    const juconf_path *path,
+    juconf_result **result)
+{
+    juconf_tree_node *node;
+
+    if (result != NULL) {
+        *result = NULL;
+    }
+    if (tree == NULL || path == NULL) {
+        if (result != NULL) {
+            *result = juconf_result_new(
+                JUCONF_STATUS_INVALID_ARGUMENT,
+                "tree and path are required",
+                NULL);
+        }
+        return NULL;
+    }
+    node = juconf_tree_resolve_node(tree, path);
+    if (node == NULL || node->schema->kind != JUCONF_NODE_LIST ||
+        node->schema->identity_leaf == NULL) {
+        if (result != NULL) {
+            *result = juconf_tree_path_failure(
+                path, "path does not name a named list");
+        }
+        return NULL;
+    }
+    return node->schema->identity_leaf;
 }
 #endif
 
