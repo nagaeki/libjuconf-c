@@ -18,8 +18,10 @@ Required-descendant validation is exposed as a separate completeness operation.
 ## Consequences
 
 - Duplicate JSON keys, invalid UTF-8, trailing content, unknown fields, wrong
-  shapes, wrong types, invalid values, and invalid or duplicate list identities
-  are rejected during decoding.
+  shapes, wrong storage types, structurally invalid values, invalid map keys,
+  and invalid or duplicate list identities are rejected during decoding.
+- Requiredness, enum membership, limits, and callbacks are validation rules
+  checked by the validation module, not by decoding or tree edits.
 - Required descendant presence can be checked when the Consumer chooses.
 - A validating Consumer can invoke strict decoding and completeness validation
   together.

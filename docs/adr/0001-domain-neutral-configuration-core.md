@@ -10,8 +10,8 @@ the model less useful for non-Junos configuration and would couple every
 application to one domain.
 
 `libjuconf-c` therefore provides a domain-neutral core as its foundation.
-Junos structural knowledge belongs in a separate optional layer on top of that
-core, as recorded in
+Junos schema declarations and reusable validation knowledge belong in a
+separate optional layer on top of that core, as recorded in
 [ADR-0005](0005-canonical-configuration-validity-is-shared.md).
 
 ## Considered Options
@@ -29,7 +29,8 @@ core, as recorded in
   implementation.
 - Applications that work with Junos configuration can opt in to the Junos
   layer without forcing it on non-Junos users.
-- Domain policy, persistence, result envelopes, and external behavior remain
-  consumer-owned.
+- Domains that do not share a library layer keep their own validation rules,
+  and Consumer behavior, persistence, result envelopes, and external effects
+  remain consumer-owned.
 - Package versions and ABI updates require normal compatibility management.
 
