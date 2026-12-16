@@ -12,7 +12,7 @@ application to one domain.
 `libjuconf-c` therefore provides a domain-neutral core as its foundation.
 Junos structural knowledge belongs in a separate optional layer on top of that
 core, as recorded in
-[ADR-0004](0004-layer-junos-knowledge-over-the-core.md).
+[ADR-0005](0005-canonical-configuration-validity-is-shared.md).
 
 ## Considered Options
 
