@@ -1,0 +1,131 @@
+#ifndef JUCONF_RESULT_H
+#define JUCONF_RESULT_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#if defined(__GNUC__) || defined(__clang__)
+#define JUCONF_PUBLIC __attribute__((visibility("default")))
+#else
+#define JUCONF_PUBLIC
+#endif
+
+#define JUCONF_ABI_VERSION 1u
+
+typedef struct juconf_path juconf_path;
+typedef struct juconf_value juconf_value;
+typedef struct juconf_tree juconf_tree;
+typedef struct juconf_result juconf_result;
+
+typedef enum juconf_status {
+    JUCONF_STATUS_OK = 1,
+    JUCONF_STATUS_INVALID_ARGUMENT = 2,
+    JUCONF_STATUS_INVALID_SCHEMA = 3,
+    JUCONF_STATUS_INVALID_JSON = 4,
+    JUCONF_STATUS_INVALID_PATH = 5,
+    JUCONF_STATUS_INVALID_VALUE = 6,
+    JUCONF_STATUS_UNKNOWN_FIELD = 7,
+    JUCONF_STATUS_MISSING_REQUIRED = 8,
+    JUCONF_STATUS_DUPLICATE_IDENTITY = 9,
+    JUCONF_STATUS_VALIDATION_FAILED = 10,
+    JUCONF_STATUS_INTERNAL_ERROR = 11
+} juconf_status;
+
+JUCONF_PUBLIC juconf_status
+juconf_result_status(const juconf_result *result);
+
+JUCONF_PUBLIC const char *
+juconf_result_message(const juconf_result *result);
+
+JUCONF_PUBLIC const char *
+juconf_result_path(const juconf_result *result);
+
+JUCONF_PUBLIC void
+juconf_result_destroy(juconf_result *result);
+
+#if defined(JUCONF_RESULT_IMPLEMENTATION) || \
+    defined(JUCONF_IMPLEMENTATION)
+#include <stdlib.h>
+#include <string.h>
+
+struct juconf_result {
+    juconf_status status;
+    char *message;
+    char *path;
+};
+
+static char *
+juconf_string_copy(const char *text, size_t length)
+{
+    char *copy = malloc(length + 1);
+    if (copy == NULL) {
+        return NULL;
+    }
+    if (length != 0) {
+        memcpy(copy, text, length);
+    }
+    copy[length] = '\0';
+    return copy;
+}
+
+static juconf_result *
+juconf_result_new(
+    juconf_status status,
+    const char *message,
+    const char *path)
+{
+    juconf_result *result = calloc(1, sizeof(*result));
+    if (result == NULL) {
+        return NULL;
+    }
+    result->status = status;
+    if (message != NULL) {
+        result->message = juconf_string_copy(message, strlen(message));
+        if (result->message == NULL) {
+            free(result);
+            return NULL;
+        }
+    }
+    if (path != NULL) {
+        result->path = juconf_string_copy(path, strlen(path));
+        if (result->path == NULL) {
+            free(result->message);
+            free(result);
+            return NULL;
+        }
+    }
+    return result;
+}
+
+juconf_status
+juconf_result_status(const juconf_result *result)
+{
+    return result == NULL ? JUCONF_STATUS_INTERNAL_ERROR : result->status;
+}
+
+const char *
+juconf_result_message(const juconf_result *result)
+{
+    return result == NULL ? NULL : result->message;
+}
+
+const char *
+juconf_result_path(const juconf_result *result)
+{
+    return result == NULL ? NULL : result->path;
+}
+
+void
+juconf_result_destroy(juconf_result *result)
+{
+    if (result == NULL) {
+        return;
+    }
+    free(result->message);
+    free(result->path);
+    free(result);
+}
+#endif
+
+#endif

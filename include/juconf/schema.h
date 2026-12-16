@@ -1,0 +1,245 @@
+#ifndef JUCONF_SCHEMA_H
+#define JUCONF_SCHEMA_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include <juconf/result.h>
+
+typedef enum juconf_node_kind {
+    JUCONF_NODE_OBJECT = 1,
+    JUCONF_NODE_MAP = 2,
+    JUCONF_NODE_LIST = 3,
+    JUCONF_NODE_LEAF = 4
+} juconf_node_kind;
+
+typedef enum juconf_leaf_type {
+    JUCONF_LEAF_STRING = 1,
+    JUCONF_LEAF_INT64 = 2,
+    JUCONF_LEAF_UINT64 = 3,
+    JUCONF_LEAF_DOUBLE = 4,
+    JUCONF_LEAF_BOOL = 5,
+    JUCONF_LEAF_ENUM = 6
+} juconf_leaf_type;
+
+typedef struct juconf_node_desc juconf_node_desc;
+
+struct juconf_node_desc {
+    uint32_t abi_version;
+    size_t struct_size;
+    const char *name;
+    juconf_node_kind kind;
+    const juconf_node_desc *children;
+    size_t child_count;
+    const juconf_node_desc *dynamic_child;
+    const juconf_node_desc *list_item;
+    const char *identity_leaf;
+    juconf_leaf_type leaf_type;
+};
+
+typedef struct juconf_schema_desc juconf_schema_desc;
+
+struct juconf_schema_desc {
+    uint32_t abi_version;
+    size_t struct_size;
+    const char *identifier;
+    uint64_t configuration_schema_version;
+    const juconf_node_desc *root;
+};
+
+JUCONF_PUBLIC juconf_result *
+juconf_schema_validate(const juconf_schema_desc *schema);
+
+#if defined(JUCONF_SCHEMA_IMPLEMENTATION) || \
+    defined(JUCONF_IMPLEMENTATION)
+#include <stdlib.h>
+#include <string.h>
+
+static bool
+juconf_schema_name_valid(const char *name)
+{
+    return name != NULL && name[0] != '\0' && strchr(name, '/') == NULL;
+}
+
+static const juconf_node_desc *
+juconf_schema_child_named(const juconf_node_desc *node, const char *name)
+{
+    for (size_t i = 0; i < node->child_count; ++i) {
+        if (strcmp(node->children[i].name, name) == 0) {
+            return &node->children[i];
+        }
+    }
+    return NULL;
+}
+
+static juconf_result *
+juconf_schema_validate_node(
+    const juconf_node_desc *node,
+    bool root,
+    const juconf_node_desc *const *ancestors,
+    size_t ancestor_count)
+{
+    if (node == NULL) {
+        return juconf_result_new(
+            JUCONF_STATUS_INVALID_ARGUMENT,
+            "schema node is null",
+            NULL);
+    }
+    for (size_t i = 0; i < ancestor_count; ++i) {
+        if (ancestors[i] == node) {
+            return juconf_result_new(
+                JUCONF_STATUS_INVALID_SCHEMA,
+                "schema node graph is cyclic",
+                NULL);
+        }
+    }
+    if (node->abi_version != JUCONF_ABI_VERSION) {
+        return juconf_result_new(
+            JUCONF_STATUS_INVALID_ARGUMENT,
+            "schema node ABI version is unsupported",
+            NULL);
+    }
+    if (node->struct_size < sizeof(juconf_node_desc)) {
+        return juconf_result_new(
+            JUCONF_STATUS_INVALID_ARGUMENT,
+            "schema node descriptor is too small",
+            NULL);
+    }
+    if (!juconf_schema_name_valid(node->name)) {
+        return juconf_result_new(
+            JUCONF_STATUS_INVALID_SCHEMA,
+            "schema node name is invalid",
+            NULL);
+    }
+    if (root && node->kind != JUCONF_NODE_OBJECT) {
+        return juconf_result_new(
+            JUCONF_STATUS_INVALID_SCHEMA,
+            "schema root must be an object",
+            NULL);
+    }
+
+    if (node->kind == JUCONF_NODE_OBJECT) {
+        const juconf_node_desc **next_ancestors;
+        juconf_result *result;
+
+        if (node->dynamic_child != NULL || node->list_item != NULL ||
+            node->identity_leaf != NULL || node->leaf_type != 0) {
+            return juconf_result_new(
+                JUCONF_STATUS_INVALID_SCHEMA,
+                "object schema contains fields for another node form",
+                NULL);
+        }
+        if ((node->child_count == 0) != (node->children == NULL)) {
+            return juconf_result_new(
+                JUCONF_STATUS_INVALID_SCHEMA,
+                "object schema child fields are inconsistent",
+                NULL);
+        }
+        if (node->child_count == 0) {
+            return juconf_result_new(
+                JUCONF_STATUS_OK, "schema node is valid", NULL);
+        }
+        if (ancestor_count >=
+            (size_t)-1 / sizeof(*next_ancestors)) {
+            return juconf_result_new(
+                JUCONF_STATUS_INTERNAL_ERROR, "out of memory", NULL);
+        }
+        next_ancestors = malloc(
+            (ancestor_count + 1) * sizeof(*next_ancestors));
+        if (next_ancestors == NULL) {
+            return juconf_result_new(
+                JUCONF_STATUS_INTERNAL_ERROR, "out of memory", NULL);
+        }
+        for (size_t i = 0; i < ancestor_count; ++i) {
+            next_ancestors[i] = ancestors[i];
+        }
+        next_ancestors[ancestor_count] = node;
+        for (size_t i = 0; i < node->child_count; ++i) {
+            result = juconf_schema_validate_node(
+                &node->children[i],
+                false,
+                next_ancestors,
+                ancestor_count + 1);
+            if (juconf_result_status(result) != JUCONF_STATUS_OK) {
+                free(next_ancestors);
+                return result;
+            }
+            juconf_result_destroy(result);
+        }
+        for (size_t i = 0; i < node->child_count; ++i) {
+            for (size_t j = i + 1; j < node->child_count; ++j) {
+                if (strcmp(node->children[i].name, node->children[j].name) ==
+                    0) {
+                    free(next_ancestors);
+                    return juconf_result_new(
+                        JUCONF_STATUS_INVALID_SCHEMA,
+                        "object schema child names are not unique",
+                        NULL);
+                }
+            }
+        }
+        free(next_ancestors);
+        return juconf_result_new(
+            JUCONF_STATUS_OK, "schema node is valid", NULL);
+    }
+
+    if (node->kind == JUCONF_NODE_LEAF) {
+        if (node->children != NULL || node->child_count != 0 ||
+            node->dynamic_child != NULL || node->list_item != NULL ||
+            node->identity_leaf != NULL) {
+            return juconf_result_new(
+                JUCONF_STATUS_INVALID_SCHEMA,
+                "leaf schema contains fields for another node form",
+                NULL);
+        }
+        if (node->leaf_type != JUCONF_LEAF_STRING) {
+            return juconf_result_new(
+                JUCONF_STATUS_INVALID_SCHEMA,
+                "leaf storage type is invalid or unsupported",
+                NULL);
+        }
+        return juconf_result_new(
+            JUCONF_STATUS_OK, "schema node is valid", NULL);
+    }
+
+    return juconf_result_new(
+        JUCONF_STATUS_INVALID_SCHEMA,
+        "node kind is invalid or unsupported",
+        NULL);
+}
+
+juconf_result *
+juconf_schema_validate(const juconf_schema_desc *schema)
+{
+    if (schema == NULL) {
+        return juconf_result_new(
+            JUCONF_STATUS_INVALID_ARGUMENT, "schema is null", NULL);
+    }
+    if (schema->abi_version != JUCONF_ABI_VERSION) {
+        return juconf_result_new(
+            JUCONF_STATUS_INVALID_ARGUMENT,
+            "schema ABI version is unsupported",
+            NULL);
+    }
+    if (schema->struct_size < sizeof(juconf_schema_desc)) {
+        return juconf_result_new(
+            JUCONF_STATUS_INVALID_ARGUMENT,
+            "schema descriptor is too small",
+            NULL);
+    }
+    if (schema->identifier == NULL || schema->identifier[0] == '\0') {
+        return juconf_result_new(
+            JUCONF_STATUS_INVALID_SCHEMA,
+            "schema identifier is invalid",
+            NULL);
+    }
+    if (schema->root == NULL) {
+        return juconf_result_new(
+            JUCONF_STATUS_INVALID_ARGUMENT, "schema root is null", NULL);
+    }
+    return juconf_schema_validate_node(schema->root, true, NULL, 0);
+}
+#endif
+
+#endif
