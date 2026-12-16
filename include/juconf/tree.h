@@ -125,7 +125,6 @@ juconf_tree_identity_leaf_at(
 
 #if defined(JUCONF_TREE_IMPLEMENTATION) || \
     defined(JUCONF_IMPLEMENTATION)
-#include <errno.h>
 #include <json-c/json.h>
 #include <limits.h>
 #include <math.h>
@@ -796,25 +795,45 @@ static bool
 juconf_json_token_to_double(
     const char *token,
     size_t length,
+    bool is_integer,
     double *decoded)
 {
     char *terminated;
-    char *end;
+    json_object *number;
     double value;
 
-    terminated = malloc(length + 1);
+    if (length > (size_t)-1 - (is_integer ? 3 : 1)) {
+        return false;
+    }
+    terminated = malloc(length + (is_integer ? 3 : 1));
     if (terminated == NULL) {
         return false;
     }
     memcpy(terminated, token, length);
-    terminated[length] = '\0';
-    errno = 0;
-    value = strtod(terminated, &end);
-    if (end != terminated + length || !isfinite(value)) {
-        free(terminated);
+    /*
+     * JSON-C clamps integer tokens outside its 64-bit range. A zero exponent
+     * forces its locale-independent floating-point parser to read the whole
+     * token as a double instead.
+     */
+    if (is_integer) {
+        terminated[length] = 'e';
+        terminated[length + 1] = '0';
+        terminated[length + 2] = '\0';
+    } else {
+        terminated[length] = '\0';
+    }
+    number = json_tokener_parse(terminated);
+    free(terminated);
+    if (number == NULL ||
+        !json_object_is_type(number, json_type_double)) {
+        json_object_put(number);
         return false;
     }
-    free(terminated);
+    value = json_object_get_double(number);
+    json_object_put(number);
+    if (!isfinite(value)) {
+        return false;
+    }
     *decoded = value;
     return true;
 }
@@ -1164,7 +1183,10 @@ juconf_tree_restore_node(
                     result);
             }
             if (!juconf_json_token_to_double(
-                    number->token, number->token_length, &decoded)) {
+                    number->token,
+                    number->token_length,
+                    number->is_integer,
+                    &decoded)) {
                 free(value);
                 return juconf_tree_decode_error(
                     JUCONF_STATUS_INVALID_VALUE,

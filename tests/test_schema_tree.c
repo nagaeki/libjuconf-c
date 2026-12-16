@@ -1,5 +1,6 @@
 #include <juconf/juconf.h>
 
+#include <locale.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -541,6 +542,62 @@ test_numeric_ranges_and_wrong_storage_types(void)
         "{\"timeout\":NaN}", JUCONF_STATUS_INVALID_JSON, NULL);
     expect_typed_failure(
         "{\"timeout\":Infinity}", JUCONF_STATUS_INVALID_JSON, NULL);
+}
+
+static void
+test_double_decoding_is_locale_independent(void)
+{
+    static const char document[] = "{\"ratio\":-1.5e+2}";
+    static const char *const comma_decimal_locales[] = {
+        "de_DE.UTF-8",
+        "de_DE",
+        "fr_FR.UTF-8",
+        "fr_FR"
+    };
+    juconf_result *result = NULL;
+    juconf_tree *tree = NULL;
+    juconf_path *path = NULL;
+    const juconf_value *value;
+    bool locale_selected = false;
+
+    for (size_t i = 0;
+         i < sizeof(comma_decimal_locales) /
+                 sizeof(comma_decimal_locales[0]);
+         ++i) {
+        const struct lconv *conventions;
+
+        if (setlocale(LC_NUMERIC, comma_decimal_locales[i]) == NULL) {
+            continue;
+        }
+        conventions = localeconv();
+        if (conventions != NULL && conventions->decimal_point != NULL &&
+            strcmp(conventions->decimal_point, ".") != 0) {
+            locale_selected = true;
+            break;
+        }
+    }
+    if (!locale_selected) {
+        setlocale(LC_NUMERIC, "C");
+        return;
+    }
+
+    tree = juconf_tree_from_json(
+        &typed_schema, document, strlen(document), &result);
+    CHECK(tree != NULL);
+    CHECK(result == NULL);
+    if (tree != NULL) {
+        path = juconf_path_create("/ratio", strlen("/ratio"), &result);
+        value = juconf_tree_get(tree, path, &result);
+        CHECK(value != NULL);
+        CHECK(result == NULL);
+        if (value != NULL) {
+            CHECK(juconf_value_as_double(value) == -150.0);
+        }
+    }
+    juconf_path_destroy(path);
+    juconf_tree_destroy(tree);
+    juconf_result_destroy(result);
+    setlocale(LC_NUMERIC, "C");
 }
 
 static void
@@ -1647,6 +1704,7 @@ main(void)
     test_int64_leaf_decode_and_accessor();
     test_scalar_leaf_types_and_accessors();
     test_numeric_ranges_and_wrong_storage_types();
+    test_double_decoding_is_locale_independent();
     test_map_decode_and_deterministic_navigation();
     test_map_key_path_forms();
     test_named_list_decode_order_and_identity_navigation();
