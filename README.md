@@ -1,8 +1,9 @@
 # libjuconf-c
 
 `libjuconf-c` is a reusable C99 library for applications that need a typed,
-schema-driven configuration model. It provides structural schema declarations,
-strict JSON decoding, configuration validation, paths, typed values, read-only
+schema-driven configuration model. It provides
+[structural schema](GLOSSARY.md#structural-schema) declarations, strict JSON
+decoding, configuration validation, paths, typed values, read-only
 configuration trees, and optional controlled mutation.
 
 The library separates three concerns:
@@ -27,8 +28,8 @@ yet.
 
 Applications can use the domain-neutral core by itself, add the Junos layer
 when they work with Junos-shaped configuration, and choose whether to enable
-the edit module. Standalone header-only builds can include only the module
-dependency closure they need.
+the edit module. Standalone header-only builds can include only the needed
+modules and their dependencies.
 
 ## Design principles
 
@@ -106,7 +107,7 @@ options in a derived schema rather than treating them as Original Junos.
 - Strict structural decoding of UTF-8 JSON, including rejection of duplicate
   object keys, duplicate list identities, unknown fields, wrong shapes, wrong
   storage types, and invalid identities.
-- A separate validation module that supports completeness validation and full
+- A separate validation module that supports completeness validation and
   configuration validation over an existing Configuration Tree or directly
   over JSON.
 - Requiredness, enum membership, limits, cross-field rules, references, and
@@ -122,7 +123,7 @@ options in a derived schema rather than treating them as Original Junos.
 - Source-level composition of Consumer Extensions without changing Original
   Junos validity.
 - Installed shared and optional static libraries plus standalone header-only
-  module dependency closures.
+  builds containing only the needed modules and their dependencies.
 - Strict C99 declaration-only headers that never expose `json-c`.
 
 ## Scope boundaries
@@ -179,7 +180,8 @@ schema and validation rules for an application configuration such as:
 
 Here `server` is an object, `environment` is a map, `plugin` is an ordered named
 list identified by `name`, and each leaf has a declared storage type. Strict
-decoding checks that structure. The Consumer's validation declarations decide
+decoding checks that structure. The Consumer's
+[validation declarations](GLOSSARY.md#validation-declaration) decide
 requiredness, allowed enum values, limits, and semantic rules, and the shared
 Configuration Validator checks whether the document is valid.
 

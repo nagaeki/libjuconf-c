@@ -1,5 +1,7 @@
 # Provide a domain-neutral configuration core
 
+> _Amended to include shared validation knowledge as accepted in ADR-0005._
+
 Applications need consistent rules for Configuration Schemas, Configuration
 Trees, paths, named-list identities, strict JSON decoding, completeness
 validation, and diagnostics. If each application implements those mechanics

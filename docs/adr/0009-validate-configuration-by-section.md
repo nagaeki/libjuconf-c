@@ -1,5 +1,7 @@
 # Validate configuration by section
 
+> _Clarified to state the first-failure boundary accepted in ADR-0006._
+
 Different parts of a configuration change and fail independently. During an
 interactive edit, the shell often needs to recheck interfaces without
 rechecking firewall filters, and a translator may want to validate the
@@ -12,7 +14,8 @@ one section or the whole configuration. Section validation checks completeness
 and value rules belonging to that section, using the same deterministic order
 and returning the first failure. A section validator may read elsewhere in the
 read-only tree to resolve a reference, but it does not invoke validators from
-other sections. Whole-configuration validation evaluates every section.
+other sections. Whole-configuration validation puts every section in scope and
+evaluates them in order until the first failure.
 
 ## Considered Options
 

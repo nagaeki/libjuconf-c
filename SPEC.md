@@ -81,8 +81,9 @@ external effects, and domain-specific extensions remain Consumer-owned.
   read-only Consumers do not expose editing behavior.
 - Preserve the versioned descriptor ABI and guarded single-header component
   style.
-- Allow standalone builds of dependency closures without forcing the optional
-  edit module, the optional Junos layer, or every core module into a Consumer.
+- Allow standalone builds containing only the selected modules and the modules
+  they depend on, without forcing the optional edit module, the optional Junos
+  layer, or every core module into a Consumer.
 - Make behavior reproducible by a future implementation in another language
   without changing the semantic contract.
 
@@ -225,13 +226,12 @@ validation uses the same `validate` module as every other schema.
 
 ### Configuration Schema
 
-A **Configuration Schema** is a static C declaration of configuration
-structure and validation rules, assembled at source level from node
-declarations, validation declarations, and reusable fragments. Structural
-declarations define valid paths, node forms, required list identities, leaf
-storage types, and Configuration Schema Version. Validation declarations define
-requiredness, enum membership, limits, Domain Validators, Validation Sections,
-and Validator Versions.
+A **Configuration Schema** is a static C declaration assembled at source level
+from a Structural Schema, Validation Declarations, and reusable fragments. The
+Structural Schema defines valid paths, node forms, required list identities,
+leaf storage types, and Configuration Schema Version. Validation Declarations
+define requiredness, enum membership, limits, Domain Validators, Validation
+Sections, and Validator Versions.
 
 Schema and validation declarations remain owned by their supplier and must
 remain valid and unchanged for the lifetime of trees and validators created
@@ -239,9 +239,9 @@ from them.
 
 ### Configuration Tree
 
-A **Configuration Tree** is an opaque library-owned instance of the structural
-portion of a Configuration Schema. It contains objects, maps, ordered named
-lists, and typed leaves.
+A **Configuration Tree** is an opaque library-owned instance of the Structural
+Schema belonging to a Configuration Schema. It contains objects, maps, ordered
+named lists, and typed leaves.
 
 A Configuration Tree always satisfies structural invariants. It may still be
 incomplete or semantically invalid: required descendants may be absent and
@@ -337,7 +337,7 @@ dependencies. For example:
 - `JUCONF_IMPLEMENTATION` enables all six modules.
 
 The compiled library is the normal packaged build. Standalone builds may emit
-only a requested dependency closure as documented above.
+only the requested modules and the modules they depend on, as documented above.
 
 ## Source-Level Schema Composition
 
@@ -363,10 +363,10 @@ The composition rules are:
 - a Consumer's capability set is declared separately and is not a restricted
   copy of the Configuration Schema.
 
-Adding a Consumer Extension changes structural shape and therefore belongs to
-a derived Configuration Schema with its own Configuration Schema Version.
-Changing only a Consumer-supplied validation rule does not change that
-structural version; it changes the Consumer's Validator Version.
+Adding a Consumer Extension node changes structural shape and therefore belongs
+to a derived Configuration Schema with its own Configuration Schema Version.
+Adding or changing Consumer-supplied validation rules without changing shape
+keeps that structural version and changes the Consumer's Validator Version.
 
 ## Schema Model
 
@@ -496,19 +496,23 @@ or Domain Validator rule belonging to that scope. The tree is not mutated.
 
 **Configuration validation over JSON**
 
-The caller supplies JSON and may select one Validation Section or the whole
-configuration. The operation:
+The caller supplies JSON. This entry always validates the whole configuration,
+because it returns a tree only when the configuration as a whole is valid. The
+operation:
 
 1. checks the structural schema and validation declarations;
 2. performs Strict JSON Decoding;
 3. returns the specific decoding failure without validating values if decoding
    fails;
-4. validates the decoded Configuration Tree using the selected scope; and
+4. validates the whole decoded Configuration Tree across every declared
+   Validation Section; and
 5. returns the validated tree on success.
 
 On validation failure, no Configuration Tree is returned to the caller. A
 caller that needs only a verdict can discard a returned tree; a translator can
-use it directly without decoding again.
+use it directly without decoding again. Section-scoped validation applies to an
+existing Configuration Tree; it never returns a partially validated tree from
+JSON.
 
 ### Validation Sections
 
@@ -528,9 +532,10 @@ When a caller selects one section:
 - a failure outside the selected section does not prevent that section from
   being evaluated, provided strict structural decoding already succeeded.
 
-Whole-configuration validation evaluates every section declared by the
-composed schema. Consumer Extensions may add sections and rules without
-changing shared sections.
+Whole-configuration validation puts every section declared by the composed
+schema in scope and evaluates them in declared order until the first failure.
+Consumer Extensions may add sections and rules without changing shared
+sections.
 
 ### Deterministic Order and First Failure
 
@@ -759,7 +764,7 @@ into them.
 
 A validating or inspecting Consumer uses `result`, `schema`, `tree`, and
 `validate`, optionally with `junos`. It can perform structural decoding,
-completeness validation, full configuration validation, path lookup, value
+completeness validation, whole-configuration validation, path lookup, value
 access, and list-identity lookup without exposing editing operations.
 
 The Consumer owns document envelopes, format versions, capability declarations,
@@ -814,7 +819,7 @@ compiler extensions disabled.
 
 Consumers may use the installed shared or static library, one aggregate
 header-only implementation unit, or selected component implementation macros
-with their dependency closure. In particular:
+for only the selected modules and the modules they depend on. In particular:
 
 - a core-only validation build omits `edit` and `junos`;
 - a read-only Junos build omits `edit`;
@@ -822,8 +827,9 @@ with their dependency closure. In particular:
 - omitting an optional module must not require its header, implementation, or
   symbols.
 
-Per-component binary library packaging remains deferred; standalone dependency
-closures are supported by guarded header-only builds.
+Per-component binary library packaging remains deferred; standalone header-only
+builds containing only the needed modules and their dependencies are supported
+by guarded implementation macros.
 
 ## Test Plan
 
@@ -867,9 +873,10 @@ Implementation tests will use public interfaces only.
   exist until the Configuration Validator rejects it.
 - Verify validation leaves the input tree unchanged.
 - Verify JSON validation returns specific structural decoding failures first
-  and returns the validated tree on success.
-- Verify tree and JSON entries support whole-configuration and single-section
-  validation.
+  and returns the validated tree only after whole-configuration validation
+  succeeds.
+- Verify completeness and configuration validation over an existing tree
+  support whole-configuration and single-section validation.
 - Verify a selected section runs only its own completeness and value rules,
   may read other sections for context, and ignores unrelated section failures.
 - Verify deterministic schema-order, list-order, and bytewise-map-order
@@ -910,7 +917,8 @@ Implementation tests will use public interfaces only.
 
 - Compile every declaration-only component header independently as strict C99.
 - Verify declaration-only inclusion does not include or expose `json-c`.
-- Compile `JUCONF_IMPLEMENTATION` and each selected implementation closure.
+- Compile `JUCONF_IMPLEMENTATION` and each selected group of implementation
+  modules and their dependencies.
 - Verify ABI-version and descriptor-size rejection.
 - Build and install shared and optional static artifacts.
 - Exercise representative CMake, pkg-config, and header-only Consumers.
@@ -932,7 +940,7 @@ Implementation tests will use public interfaces only.
 - Whether canonical JSON serialization is part of the first implementation of
   the edit module or a separately activated sub-module.
 - Per-component binary libraries or selective linking beyond standalone
-  header-only dependency closures.
+  header-only builds containing only the needed modules and their dependencies.
 - Scalar arrays, positional lists, unions, defaults, schema references, runtime
   schema inheritance, and arbitrary cross-field schema constructs.
 - The exact public API and initial coverage of published Original Junos

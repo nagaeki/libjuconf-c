@@ -1,5 +1,7 @@
 # Use a versioned descriptor ABI and modular single-header components
 
+> _Amended to include the validation module accepted in ADR-0008._
+
 `libjuconf-c` exposes versioned static C schema descriptors, opaque handles,
 header-only component modules with guarded implementations, strict C99 public
 declarations, and a private `json-c` dependency.
@@ -30,7 +32,8 @@ any consumer-defined schema.
 - Configuration validation has its own `<juconf/validate.h>` module and depends
   on `tree`; `tree` and `edit` never depend on validation behavior.
 - The normal build emits all implementations from one translation unit while
-  standalone header-only builds enable an explicit dependency closure.
+  standalone header-only builds include only the selected modules and the
+  modules they depend on.
 - Core validation builds can omit the optional `edit` and `junos` modules; the
   Junos layer depends on the core and validation modules rather than the other
   way around.

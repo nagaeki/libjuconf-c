@@ -1,5 +1,7 @@
 # Separate strict decoding from completeness validation
 
+> _Clarified to reflect the validation boundary accepted in ADR-0008._
+
 Consumers need different validation timing. A validating application must
 reject an incomplete input immediately, while an editing application permits
 containers and required descendants to be created during editing and checks

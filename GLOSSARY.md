@@ -61,9 +61,25 @@ _Avoid_: host, backend, client application
 <a id="configuration-schema"></a>
 
 **Configuration Schema**:
-A named configuration model assembled at source level from node declarations
-and validation rules.
+A named configuration model assembled at source level from a Structural Schema
+and Validation Declarations.
 _Avoid_: JSON schema, grammar, config definition
+
+<a id="structural-schema"></a>
+
+**Structural Schema**:
+The part of a Configuration Schema that defines node names and nesting, node
+kinds, identity rules, and leaf storage types. It determines the Configuration
+Schema Version and is the input to strict decoding, tree operations, and edits.
+_Avoid_: shape-only schema, parser schema
+
+<a id="validation-declaration"></a>
+
+**Validation Declaration**:
+The part of a Configuration Schema that attaches requiredness, enum values,
+limits, Domain Validators, and Validation Sections to a Structural Schema. Its
+rules belong to Validator Versions, not the Configuration Schema Version.
+_Avoid_: schema rule, config rule
 
 <a id="configuration-schema-version"></a>
 
