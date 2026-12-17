@@ -113,6 +113,7 @@ if(BUILD_TESTING)
         result
         schema
         tree
+        validate
         edit
         juconf
     )
@@ -140,6 +141,52 @@ if(BUILD_TESTING)
     target_link_libraries(juconf_edit_tests PRIVATE juconf::juconf)
     juconf_enable_warnings(juconf_edit_tests)
     add_test(NAME juconf_edit_tests COMMAND juconf_edit_tests)
+
+    add_executable(juconf_validate_tests tests/test_validate_tree.c)
+    target_link_libraries(juconf_validate_tests PRIVATE juconf::juconf)
+    juconf_enable_warnings(juconf_validate_tests)
+    add_test(NAME juconf_validate_tests COMMAND juconf_validate_tests)
+
+    add_executable(
+        juconf_validate_selected_header_only_tests
+        tests/test_validate_tree.c
+    )
+    target_include_directories(
+        juconf_validate_selected_header_only_tests
+        PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    )
+    target_compile_definitions(
+        juconf_validate_selected_header_only_tests
+        PRIVATE
+            JUCONF_RESULT_IMPLEMENTATION
+            JUCONF_SCHEMA_IMPLEMENTATION
+            JUCONF_TREE_IMPLEMENTATION
+            JUCONF_VALIDATE_IMPLEMENTATION
+    )
+    if(TARGET json-c::json-c)
+        target_link_libraries(
+            juconf_validate_selected_header_only_tests
+            PRIVATE
+                json-c::json-c
+        )
+    else()
+        target_include_directories(
+            juconf_validate_selected_header_only_tests
+            PRIVATE
+                "${JUCONF_JSON_C_INCLUDE_DIR}"
+        )
+        target_link_libraries(
+            juconf_validate_selected_header_only_tests
+            PRIVATE
+                "${JUCONF_JSON_C_LIBRARY}"
+        )
+    endif()
+    juconf_enable_warnings(juconf_validate_selected_header_only_tests)
+    add_test(
+        NAME juconf_validate_selected_header_only_tests
+        COMMAND juconf_validate_selected_header_only_tests
+    )
 
     add_executable(
         juconf_header_only_tests
@@ -291,5 +338,42 @@ if(BUILD_TESTING)
     add_test(
         NAME juconf_selected_separate_translation_unit_tests
         COMMAND juconf_selected_separate_translation_unit_tests
+    )
+
+    add_executable(
+        juconf_validate_selected_translation_unit_tests
+        tests/test_validate_tree.c
+        tests/tree_translation_unit.c
+        tests/validate_translation_unit.c
+    )
+    target_include_directories(
+        juconf_validate_selected_translation_unit_tests
+        PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    )
+    if(TARGET json-c::json-c)
+        target_link_libraries(
+            juconf_validate_selected_translation_unit_tests
+            PRIVATE
+                json-c::json-c
+        )
+    else()
+        target_include_directories(
+            juconf_validate_selected_translation_unit_tests
+            PRIVATE
+                "${JUCONF_JSON_C_INCLUDE_DIR}"
+        )
+        target_link_libraries(
+            juconf_validate_selected_translation_unit_tests
+            PRIVATE
+                "${JUCONF_JSON_C_LIBRARY}"
+        )
+    endif()
+    juconf_enable_warnings(
+        juconf_validate_selected_translation_unit_tests
+    )
+    add_test(
+        NAME juconf_validate_selected_translation_unit_tests
+        COMMAND juconf_validate_selected_translation_unit_tests
     )
 endif()

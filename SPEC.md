@@ -554,14 +554,14 @@ For the selected scope:
 2. Sections are evaluated in the order declared by the composed schema.
 3. Within each section, completeness validation runs before value and Domain
    Validator rules.
-4. Completeness and value rules visit nodes in schema declaration pre-order:
-   parent before descendants, with children in source declaration order.
+4. Completeness visits nodes in schema declaration pre-order: parent before
+   descendants, with children in source declaration order.
 5. List items are visited in stored order.
 6. Map entries are visited in bytewise key order, with a map key checked
    before the entry's value subtree.
-7. At a node, built-in value restrictions run in declared order, followed by
-   Domain Validator callbacks in declared order, before visiting that node's
-   children.
+7. Semantic value rules visit descendants before their parent.
+8. At each present node, built-in value constraints run in declared order,
+   followed by Domain Validator callbacks in declared order.
 
 Validation stops at the first failure. The returned `juconf_result` contains
 the stable status, a human-readable message, and the normalized path of the
@@ -569,6 +569,10 @@ failing node or map key. Enum, limit, and callback failures return
 `JUCONF_STATUS_VALIDATION_FAILED`; missing required nodes return
 `JUCONF_STATUS_MISSING_REQUIRED`. Both statuses are configuration validation
 failures.
+
+A Domain Validator callback may report a more specific descendant path when
+that path identifies the offending configuration value. Otherwise, a callback
+failure is reported at the validated node's path.
 
 The validator never converts an unsupported configuration into an invalid one.
 After validation succeeds, a Consumer may perform its own capability check and

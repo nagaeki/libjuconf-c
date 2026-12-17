@@ -54,6 +54,7 @@ juconf_result_destroy(juconf_result *result);
 #if defined(JUCONF_RESULT_IMPLEMENTATION) || \
     defined(JUCONF_SCHEMA_IMPLEMENTATION) || \
     defined(JUCONF_TREE_IMPLEMENTATION) || \
+    defined(JUCONF_VALIDATE_IMPLEMENTATION) || \
     defined(JUCONF_EDIT_IMPLEMENTATION) || \
     defined(JUCONF_IMPLEMENTATION)
 

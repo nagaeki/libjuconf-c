@@ -25,7 +25,8 @@ static const juconf_node_desc host_desc = {
     NULL,
     NULL,
     NULL,
-    JUCONF_LEAF_STRING
+    JUCONF_LEAF_STRING,
+    NULL
 };
 
 static const juconf_node_desc server_children[] = {host_desc};
@@ -40,7 +41,8 @@ static const juconf_node_desc server_desc = {
     NULL,
     NULL,
     NULL,
-    0
+    0,
+    NULL
 };
 
 static const juconf_node_desc plugin_desc = {
@@ -53,7 +55,8 @@ static const juconf_node_desc plugin_desc = {
     NULL,
     NULL,
     NULL,
-    JUCONF_LEAF_STRING
+    JUCONF_LEAF_STRING,
+    NULL
 };
 
 static const juconf_node_desc root_children[] = {
@@ -71,7 +74,8 @@ static const juconf_node_desc root_desc = {
     NULL,
     NULL,
     NULL,
-    0
+    0,
+    NULL
 };
 
 static const juconf_schema_desc config_schema = {
@@ -92,7 +96,8 @@ static const juconf_node_desc timeout_desc = {
     NULL,
     NULL,
     NULL,
-    JUCONF_LEAF_INT64
+    JUCONF_LEAF_INT64,
+    NULL
 };
 
 static const juconf_node_desc mtu_desc = {
@@ -105,7 +110,8 @@ static const juconf_node_desc mtu_desc = {
     NULL,
     NULL,
     NULL,
-    JUCONF_LEAF_UINT64
+    JUCONF_LEAF_UINT64,
+    NULL
 };
 
 static const juconf_node_desc ratio_desc = {
@@ -118,7 +124,8 @@ static const juconf_node_desc ratio_desc = {
     NULL,
     NULL,
     NULL,
-    JUCONF_LEAF_DOUBLE
+    JUCONF_LEAF_DOUBLE,
+    NULL
 };
 
 static const juconf_node_desc enabled_desc = {
@@ -131,7 +138,8 @@ static const juconf_node_desc enabled_desc = {
     NULL,
     NULL,
     NULL,
-    JUCONF_LEAF_BOOL
+    JUCONF_LEAF_BOOL,
+    NULL
 };
 
 static const juconf_node_desc family_desc = {
@@ -144,7 +152,8 @@ static const juconf_node_desc family_desc = {
     NULL,
     NULL,
     NULL,
-    JUCONF_LEAF_ENUM
+    JUCONF_LEAF_ENUM,
+    NULL
 };
 
 static const juconf_node_desc typed_root_children[] = {
@@ -165,7 +174,8 @@ static const juconf_node_desc typed_root_desc = {
     NULL,
     NULL,
     NULL,
-    0
+    0,
+    NULL
 };
 
 static const juconf_schema_desc typed_schema = {
@@ -186,7 +196,8 @@ static const juconf_node_desc port_desc = {
     NULL,
     NULL,
     NULL,
-    JUCONF_LEAF_UINT64
+    JUCONF_LEAF_UINT64,
+    NULL
 };
 
 static const juconf_node_desc server_item_children[] = {port_desc};
@@ -201,7 +212,8 @@ static const juconf_node_desc server_item_desc = {
     NULL,
     NULL,
     NULL,
-    0
+    0,
+    NULL
 };
 
 static const juconf_node_desc servers_desc = {
@@ -214,7 +226,8 @@ static const juconf_node_desc servers_desc = {
     &server_item_desc,
     NULL,
     NULL,
-    0
+    0,
+    NULL
 };
 
 static const juconf_node_desc map_root_children[] = {servers_desc};
@@ -229,7 +242,8 @@ static const juconf_node_desc map_root_desc = {
     NULL,
     NULL,
     NULL,
-    0
+    0,
+    NULL
 };
 
 static const juconf_schema_desc map_schema = {
@@ -250,7 +264,8 @@ static const juconf_node_desc plugin_name_desc = {
     NULL,
     NULL,
     NULL,
-    JUCONF_LEAF_STRING
+    JUCONF_LEAF_STRING,
+    NULL
 };
 
 static const juconf_node_desc plugin_port_desc = {
@@ -263,7 +278,8 @@ static const juconf_node_desc plugin_port_desc = {
     NULL,
     NULL,
     NULL,
-    JUCONF_LEAF_UINT64
+    JUCONF_LEAF_UINT64,
+    NULL
 };
 
 static const juconf_node_desc plugin_item_children[] = {
@@ -281,7 +297,8 @@ static const juconf_node_desc plugin_item_desc = {
     NULL,
     NULL,
     NULL,
-    0
+    0,
+    NULL
 };
 
 static const juconf_node_desc plugins_desc = {
@@ -294,7 +311,8 @@ static const juconf_node_desc plugins_desc = {
     NULL,
     &plugin_item_desc,
     "name",
-    0
+    0,
+    NULL
 };
 
 static const juconf_node_desc list_root_children[] = {plugins_desc};
@@ -309,7 +327,8 @@ static const juconf_node_desc list_root_desc = {
     NULL,
     NULL,
     NULL,
-    0
+    0,
+    NULL
 };
 
 static const juconf_schema_desc list_schema = {

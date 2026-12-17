@@ -24,6 +24,7 @@ typedef enum juconf_leaf_type {
 } juconf_leaf_type;
 
 typedef struct juconf_node_desc juconf_node_desc;
+typedef struct juconf_node_validation_desc juconf_node_validation_desc;
 
 struct juconf_node_desc {
     uint32_t abi_version;
@@ -36,6 +37,7 @@ struct juconf_node_desc {
     const juconf_node_desc *list_item;
     const char *identity_leaf;
     juconf_leaf_type leaf_type;
+    const juconf_node_validation_desc *validation;
 };
 
 typedef struct juconf_schema_desc juconf_schema_desc;
