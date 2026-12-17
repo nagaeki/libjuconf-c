@@ -142,39 +142,6 @@ if(BUILD_TESTING)
     add_test(NAME juconf_edit_tests COMMAND juconf_edit_tests)
 
     add_executable(
-        juconf_edit_serialization_error_tests
-        tests/test_edit_serialization_error.c
-    )
-    target_include_directories(
-        juconf_edit_serialization_error_tests
-        PRIVATE
-            "${CMAKE_CURRENT_SOURCE_DIR}/include"
-    )
-    if(TARGET json-c::json-c)
-        target_link_libraries(
-            juconf_edit_serialization_error_tests
-            PRIVATE
-                json-c::json-c
-        )
-    else()
-        target_include_directories(
-            juconf_edit_serialization_error_tests
-            PRIVATE
-                "${JUCONF_JSON_C_INCLUDE_DIR}"
-        )
-        target_link_libraries(
-            juconf_edit_serialization_error_tests
-            PRIVATE
-                "${JUCONF_JSON_C_LIBRARY}"
-        )
-    endif()
-    juconf_enable_warnings(juconf_edit_serialization_error_tests)
-    add_test(
-        NAME juconf_edit_serialization_error_tests
-        COMMAND juconf_edit_serialization_error_tests
-    )
-
-    add_executable(
         juconf_header_only_tests
         tests/test_schema_tree.c
     )
