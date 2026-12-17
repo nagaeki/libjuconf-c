@@ -35,7 +35,6 @@ typedef enum juconf_constraint_kind {
 
 typedef struct juconf_constraint_desc {
     uint32_t abi_version;
-    size_t struct_size;
     juconf_constraint_kind kind;
     union {
         struct {
@@ -63,14 +62,12 @@ typedef juconf_result *(*juconf_validator_callback)(
 
 typedef struct juconf_validator_desc {
     uint32_t abi_version;
-    size_t struct_size;
     juconf_validator_callback callback;
     const void *context;
 } juconf_validator_desc;
 
 struct juconf_node_validation_desc {
     uint32_t abi_version;
-    size_t struct_size;
     bool required;
     const juconf_constraint_desc *constraints;
     size_t constraint_count;
@@ -211,13 +208,6 @@ juconf_validate_validation_declaration(
             "validation descriptor ABI version is unsupported",
             NULL);
     }
-    if (validation->struct_size <
-        sizeof(juconf_node_validation_desc)) {
-        return juconf_validate_failure(
-            JUCONF_STATUS_INVALID_SCHEMA,
-            "validation descriptor is too small",
-            NULL);
-    }
     if ((validation->constraint_count == 0) !=
         (validation->constraints == NULL)) {
         return juconf_validate_failure(
@@ -241,13 +231,6 @@ juconf_validate_validation_declaration(
             return juconf_validate_failure(
                 JUCONF_STATUS_INVALID_SCHEMA,
                 "constraint descriptor ABI version is unsupported",
-                NULL);
-        }
-        if (constraint->struct_size <
-            sizeof(juconf_constraint_desc)) {
-            return juconf_validate_failure(
-                JUCONF_STATUS_INVALID_SCHEMA,
-                "constraint descriptor is too small",
                 NULL);
         }
         if (!juconf_validate_constraint_matches_node(
@@ -409,13 +392,6 @@ juconf_validate_validation_declaration(
             return juconf_validate_failure(
                 JUCONF_STATUS_INVALID_SCHEMA,
                 "validator descriptor ABI version is unsupported",
-                NULL);
-        }
-        if (validator->struct_size <
-            sizeof(juconf_validator_desc)) {
-            return juconf_validate_failure(
-                JUCONF_STATUS_INVALID_SCHEMA,
-                "validator descriptor is too small",
                 NULL);
         }
         if (validator->callback == NULL) {

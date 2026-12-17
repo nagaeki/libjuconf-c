@@ -1,6 +1,7 @@
 # Use a versioned descriptor ABI and modular single-header components
 
-> _Amended to include the validation module accepted in ADR-0008._
+> _Amended to include the validation module accepted in ADR-0008 and to
+> require rebuilding when changing library versions._
 
 `libjuconf-c` exposes versioned static C schema descriptors, opaque handles,
 header-only component modules with guarded implementations, strict C99 public
@@ -24,8 +25,11 @@ any consumer-defined schema.
 
 ## Consequences
 
-- Public schema and callback descriptors begin with `abi_version` and
-  `struct_size` and can grow compatibly.
+- Public descriptors begin with `abi_version` and reject unsupported versions.
+- Consumers rebuild against matching headers when changing library versions;
+  binary compatibility across library versions is not promised.
+- A public descriptor or compiled-interface layout change increments
+  `JUCONF_ABI_VERSION`.
 - Public trees, paths, values, and results remain opaque.
 - Declaration-only inclusion compiles as strict C99 and does not require
   `json-c`.
@@ -37,6 +41,5 @@ any consumer-defined schema.
 - Core validation builds can omit the optional `edit` and `junos` modules; the
   Junos layer depends on the core and validation modules rather than the other
   way around.
-- Installed headers are part of the stable ABI and must preserve compatibility
-  within ABI version `1`.
+- Installed headers must match the ABI version of the installed library.
 

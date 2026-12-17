@@ -28,7 +28,6 @@ typedef struct juconf_node_validation_desc juconf_node_validation_desc;
 
 struct juconf_node_desc {
     uint32_t abi_version;
-    size_t struct_size;
     const char *name;
     juconf_node_kind kind;
     const juconf_node_desc *children;
@@ -44,7 +43,6 @@ typedef struct juconf_schema_desc juconf_schema_desc;
 
 struct juconf_schema_desc {
     uint32_t abi_version;
-    size_t struct_size;
     const char *identifier;
     uint64_t configuration_schema_version;
     const juconf_node_desc *root;
@@ -102,12 +100,6 @@ juconf_schema_validate_node(
         return juconf_result_new(
             JUCONF_STATUS_INVALID_ARGUMENT,
             "schema node ABI version is unsupported",
-            NULL);
-    }
-    if (node->struct_size < sizeof(juconf_node_desc)) {
-        return juconf_result_new(
-            JUCONF_STATUS_INVALID_ARGUMENT,
-            "schema node descriptor is too small",
             NULL);
     }
     if (!juconf_schema_name_valid(node->name)) {
@@ -320,12 +312,6 @@ juconf_schema_validate(const juconf_schema_desc *schema)
         return juconf_result_new(
             JUCONF_STATUS_INVALID_ARGUMENT,
             "schema ABI version is unsupported",
-            NULL);
-    }
-    if (schema->struct_size < sizeof(juconf_schema_desc)) {
-        return juconf_result_new(
-            JUCONF_STATUS_INVALID_ARGUMENT,
-            "schema descriptor is too small",
             NULL);
     }
     if (schema->identifier == NULL || schema->identifier[0] == '\0') {

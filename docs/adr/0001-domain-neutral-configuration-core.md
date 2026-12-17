@@ -34,5 +34,6 @@ separate optional layer on top of that core, as recorded in
 - Domains that do not share a library layer keep their own validation rules,
   and Consumer behavior, persistence, result envelopes, and external effects
   remain consumer-owned.
-- Package versions and ABI updates require normal compatibility management.
+- Consumers rebuild against matching headers when package or ABI versions
+  change.
 

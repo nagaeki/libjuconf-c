@@ -19,7 +19,6 @@ static int failures;
 
 static const juconf_node_desc host_desc = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_desc),
     "host",
     JUCONF_NODE_LEAF,
     NULL,
@@ -33,7 +32,6 @@ static const juconf_node_desc host_desc = {
 
 static const juconf_node_desc timeout_desc = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_desc),
     "timeout",
     JUCONF_NODE_LEAF,
     NULL,
@@ -47,7 +45,6 @@ static const juconf_node_desc timeout_desc = {
 
 static const juconf_node_desc port_desc = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_desc),
     "port",
     JUCONF_NODE_LEAF,
     NULL,
@@ -61,7 +58,6 @@ static const juconf_node_desc port_desc = {
 
 static const juconf_node_desc ratio_desc = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_desc),
     "ratio",
     JUCONF_NODE_LEAF,
     NULL,
@@ -75,7 +71,6 @@ static const juconf_node_desc ratio_desc = {
 
 static const juconf_node_desc enabled_desc = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_desc),
     "enabled",
     JUCONF_NODE_LEAF,
     NULL,
@@ -89,7 +84,6 @@ static const juconf_node_desc enabled_desc = {
 
 static const juconf_node_desc family_desc = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_desc),
     "family",
     JUCONF_NODE_LEAF,
     NULL,
@@ -112,7 +106,6 @@ static const juconf_node_desc server_children[] = {
 
 static const juconf_node_desc server_desc = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_desc),
     "server",
     JUCONF_NODE_OBJECT,
     server_children,
@@ -126,7 +119,6 @@ static const juconf_node_desc server_desc = {
 
 static const juconf_node_desc server_entry_desc = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_desc),
     "server-entry",
     JUCONF_NODE_OBJECT,
     &port_desc,
@@ -140,7 +132,6 @@ static const juconf_node_desc server_entry_desc = {
 
 static const juconf_node_desc servers_desc = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_desc),
     "servers",
     JUCONF_NODE_MAP,
     NULL,
@@ -154,7 +145,6 @@ static const juconf_node_desc servers_desc = {
 
 static const juconf_node_desc plugin_name_desc = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_desc),
     "name",
     JUCONF_NODE_LEAF,
     NULL,
@@ -168,7 +158,6 @@ static const juconf_node_desc plugin_name_desc = {
 
 static const juconf_node_desc plugin_port_desc = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_desc),
     "port",
     JUCONF_NODE_LEAF,
     NULL,
@@ -182,7 +171,6 @@ static const juconf_node_desc plugin_port_desc = {
 
 static const juconf_node_desc plugin_enabled_desc = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_desc),
     "enabled",
     JUCONF_NODE_LEAF,
     NULL,
@@ -202,7 +190,6 @@ static const juconf_node_desc plugin_item_children[] = {
 
 static const juconf_node_desc plugin_item_desc = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_desc),
     "plugin",
     JUCONF_NODE_OBJECT,
     plugin_item_children,
@@ -216,7 +203,6 @@ static const juconf_node_desc plugin_item_desc = {
 
 static const juconf_node_desc plugins_desc = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_desc),
     "plugins",
     JUCONF_NODE_LIST,
     NULL,
@@ -230,7 +216,6 @@ static const juconf_node_desc plugins_desc = {
 
 static const juconf_node_desc description_desc = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_desc),
     "description",
     JUCONF_NODE_LEAF,
     NULL,
@@ -251,7 +236,6 @@ static const juconf_node_desc root_children[] = {
 
 static const juconf_node_desc root_desc = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_desc),
     "root",
     JUCONF_NODE_OBJECT,
     root_children,
@@ -265,7 +249,6 @@ static const juconf_node_desc root_desc = {
 
 static const juconf_schema_desc config_schema = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_schema_desc),
     "test.edit",
     11,
     &root_desc

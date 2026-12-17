@@ -221,6 +221,10 @@ The `result`, `schema`, `tree`, and `validate` modules form the read-only
 dependency core. `edit` is optional and independent of validation. `junos` is
 optional, depends on the validation core, and never depends on `edit`.
 
+Consumers are expected to rebuild against the matching headers when changing
+`libjuconf-c` versions. Binary compatibility across library versions is not
+promised.
+
 ## Requirements and build plan
 
 The planned implementation requires:

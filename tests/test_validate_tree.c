@@ -16,7 +16,6 @@ static int failures;
 
 static const juconf_node_validation_desc required_validation = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_validation_desc),
     true,
     NULL,
     0,
@@ -27,7 +26,6 @@ static const juconf_node_validation_desc required_validation = {
 static const juconf_constraint_desc port_constraints[] = {
     {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_constraint_desc),
         JUCONF_CONSTRAINT_UINT64_MIN,
         {.uint64_value = 1}
     }
@@ -35,7 +33,6 @@ static const juconf_constraint_desc port_constraints[] = {
 
 static const juconf_node_validation_desc port_validation = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_validation_desc),
     true,
     port_constraints,
     1,
@@ -45,7 +42,6 @@ static const juconf_node_validation_desc port_validation = {
 
 static const juconf_node_desc host_desc = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_desc),
     "host",
     JUCONF_NODE_LEAF,
     NULL,
@@ -61,7 +57,6 @@ static const juconf_node_desc root_children[] = {host_desc};
 
 static const juconf_node_desc root_desc = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_desc),
     "root",
     JUCONF_NODE_OBJECT,
     root_children,
@@ -75,7 +70,6 @@ static const juconf_node_desc root_desc = {
 
 static const juconf_schema_desc config_schema = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_schema_desc),
     "test.validate",
     1,
     &root_desc
@@ -85,7 +79,6 @@ static const juconf_node_desc server_children[] = {host_desc};
 
 static const juconf_node_desc server_desc = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_desc),
     "server",
     JUCONF_NODE_OBJECT,
     server_children,
@@ -99,7 +92,6 @@ static const juconf_node_desc server_desc = {
 
 static const juconf_node_desc plugin_name_desc = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_desc),
     "name",
     JUCONF_NODE_LEAF,
     NULL,
@@ -113,7 +105,6 @@ static const juconf_node_desc plugin_name_desc = {
 
 static const juconf_node_desc plugin_port_desc = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_desc),
     "port",
     JUCONF_NODE_LEAF,
     NULL,
@@ -132,7 +123,6 @@ static const juconf_node_desc plugin_item_children[] = {
 
 static const juconf_node_desc plugin_item_desc = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_desc),
     "plugin",
     JUCONF_NODE_OBJECT,
     plugin_item_children,
@@ -146,7 +136,6 @@ static const juconf_node_desc plugin_item_desc = {
 
 static const juconf_node_desc plugins_desc = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_desc),
     "plugins",
     JUCONF_NODE_LIST,
     NULL,
@@ -162,7 +151,6 @@ static const juconf_node_desc server_entry_children[] = {plugin_port_desc};
 
 static const juconf_node_desc server_entry_desc = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_desc),
     "server",
     JUCONF_NODE_OBJECT,
     server_entry_children,
@@ -176,7 +164,6 @@ static const juconf_node_desc server_entry_desc = {
 
 static const juconf_node_desc servers_desc = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_desc),
     "servers",
     JUCONF_NODE_MAP,
     NULL,
@@ -196,7 +183,6 @@ static const juconf_node_desc nested_root_children[] = {
 
 static const juconf_node_desc nested_root_desc = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_node_desc),
     "root",
     JUCONF_NODE_OBJECT,
     nested_root_children,
@@ -210,7 +196,6 @@ static const juconf_node_desc nested_root_desc = {
 
 static const juconf_schema_desc nested_schema = {
     JUCONF_ABI_VERSION,
-    sizeof(juconf_schema_desc),
     "test.nested",
     2,
     &nested_root_desc
@@ -304,7 +289,6 @@ make_enum_constraint(
     juconf_constraint_desc constraint = {0};
 
     constraint.abi_version = JUCONF_ABI_VERSION;
-    constraint.struct_size = sizeof(juconf_constraint_desc);
     constraint.kind = JUCONF_CONSTRAINT_ENUM_VALUES;
     constraint.value.enum_values.values = values;
     constraint.value.enum_values.count = count;
@@ -319,7 +303,6 @@ make_length_constraint(
     juconf_constraint_desc constraint = {0};
 
     constraint.abi_version = JUCONF_ABI_VERSION;
-    constraint.struct_size = sizeof(juconf_constraint_desc);
     constraint.kind = kind;
     constraint.value.length = length;
     return constraint;
@@ -333,7 +316,6 @@ make_int64_constraint(
     juconf_constraint_desc constraint = {0};
 
     constraint.abi_version = JUCONF_ABI_VERSION;
-    constraint.struct_size = sizeof(juconf_constraint_desc);
     constraint.kind = kind;
     constraint.value.int64_value = value;
     return constraint;
@@ -347,7 +329,6 @@ make_uint64_constraint(
     juconf_constraint_desc constraint = {0};
 
     constraint.abi_version = JUCONF_ABI_VERSION;
-    constraint.struct_size = sizeof(juconf_constraint_desc);
     constraint.kind = kind;
     constraint.value.uint64_value = value;
     return constraint;
@@ -361,7 +342,6 @@ make_double_constraint(
     juconf_constraint_desc constraint = {0};
 
     constraint.abi_version = JUCONF_ABI_VERSION;
-    constraint.struct_size = sizeof(juconf_constraint_desc);
     constraint.kind = kind;
     constraint.value.double_value = value;
     return constraint;
@@ -375,7 +355,6 @@ make_count_constraint(
     juconf_constraint_desc constraint = {0};
 
     constraint.abi_version = JUCONF_ABI_VERSION;
-    constraint.struct_size = sizeof(juconf_constraint_desc);
     constraint.kind = kind;
     constraint.value.count = count;
     return constraint;
@@ -392,7 +371,6 @@ expect_leaf_validation_status(
 {
     juconf_node_desc leaf = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_node_desc),
         "value",
         node_kind,
         NULL,
@@ -405,7 +383,6 @@ expect_leaf_validation_status(
     };
     juconf_node_validation_desc validation = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_node_validation_desc),
         false,
         constraints,
         constraint_count,
@@ -414,7 +391,6 @@ expect_leaf_validation_status(
     };
     juconf_node_desc root = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_node_desc),
         "root",
         JUCONF_NODE_OBJECT,
         &leaf,
@@ -427,7 +403,6 @@ expect_leaf_validation_status(
     };
     juconf_schema_desc schema = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_schema_desc),
         "test.constraint",
         3,
         &root
@@ -459,7 +434,6 @@ expect_container_validation_status(
 {
     juconf_node_desc name_leaf = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_node_desc),
         "name",
         JUCONF_NODE_LEAF,
         NULL,
@@ -472,7 +446,6 @@ expect_container_validation_status(
     };
     juconf_node_desc list_item = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_node_desc),
         "item",
         JUCONF_NODE_OBJECT,
         &name_leaf,
@@ -485,7 +458,6 @@ expect_container_validation_status(
     };
     juconf_node_desc map_value = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_node_desc),
         "entry",
         JUCONF_NODE_LEAF,
         NULL,
@@ -498,7 +470,6 @@ expect_container_validation_status(
     };
     juconf_node_desc values = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_node_desc),
         "values",
         node_kind,
         NULL,
@@ -511,7 +482,6 @@ expect_container_validation_status(
     };
     juconf_node_validation_desc validation = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_node_validation_desc),
         false,
         constraints,
         constraint_count,
@@ -520,7 +490,6 @@ expect_container_validation_status(
     };
     juconf_node_desc root = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_node_desc),
         "root",
         JUCONF_NODE_OBJECT,
         &values,
@@ -533,7 +502,6 @@ expect_container_validation_status(
     };
     juconf_schema_desc schema = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_schema_desc),
         "test.container-constraint",
         4,
         &root
@@ -789,31 +757,26 @@ test_callbacks_receive_context_tree_and_path_for_every_node_kind(void)
     };
     juconf_validator_desc leaf_validator = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_validator_desc),
         checking_callback,
         &leaf_probe
     };
     juconf_validator_desc object_validator = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_validator_desc),
         checking_callback,
         &object_probe
     };
     juconf_validator_desc list_validator = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_validator_desc),
         checking_callback,
         &list_probe
     };
     juconf_validator_desc map_validator = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_validator_desc),
         checking_callback,
         &map_probe
     };
     juconf_node_validation_desc leaf_validation = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_node_validation_desc),
         true,
         NULL,
         0,
@@ -822,7 +785,6 @@ test_callbacks_receive_context_tree_and_path_for_every_node_kind(void)
     };
     juconf_node_validation_desc object_validation = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_node_validation_desc),
         false,
         NULL,
         0,
@@ -831,7 +793,6 @@ test_callbacks_receive_context_tree_and_path_for_every_node_kind(void)
     };
     juconf_node_validation_desc list_validation = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_node_validation_desc),
         false,
         NULL,
         0,
@@ -840,7 +801,6 @@ test_callbacks_receive_context_tree_and_path_for_every_node_kind(void)
     };
     juconf_node_validation_desc map_validation = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_node_validation_desc),
         false,
         NULL,
         0,
@@ -989,11 +949,9 @@ test_completeness_before_semantics_and_semantic_order(void)
     mode.leaf_type = JUCONF_LEAF_ENUM;
     mode_constraints[0] = make_enum_constraint(safe_values, 1);
     mode_validators[0].abi_version = JUCONF_ABI_VERSION;
-    mode_validators[0].struct_size = sizeof(juconf_validator_desc);
     mode_validators[0].callback = counting_callback;
     mode_validators[0].context = &mode_callback_calls;
     mode_validation.abi_version = JUCONF_ABI_VERSION;
-    mode_validation.struct_size = sizeof(juconf_node_validation_desc);
     mode_validation.required = false;
     mode_validation.constraints = mode_constraints;
     mode_validation.constraint_count = 1;
@@ -1025,11 +983,9 @@ test_completeness_before_semantics_and_semantic_order(void)
     mode_constraints[0] = make_int64_constraint(
         JUCONF_CONSTRAINT_INT64_MIN, 1);
     value_validators[0].abi_version = JUCONF_ABI_VERSION;
-    value_validators[0].struct_size = sizeof(juconf_validator_desc);
     value_validators[0].callback = recording_callback;
     value_validators[0].context = leaf_marker;
     value_validation.abi_version = JUCONF_ABI_VERSION;
-    value_validation.struct_size = sizeof(juconf_node_validation_desc);
     value_validation.required = false;
     value_validation.constraints = mode_constraints;
     value_validation.constraint_count = 1;
@@ -1038,11 +994,9 @@ test_completeness_before_semantics_and_semantic_order(void)
     value.validation = &value_validation;
 
     root_validators[0].abi_version = JUCONF_ABI_VERSION;
-    root_validators[0].struct_size = sizeof(juconf_validator_desc);
     root_validators[0].callback = recording_callback;
     root_validators[0].context = root_marker;
     root_validation.abi_version = JUCONF_ABI_VERSION;
-    root_validation.struct_size = sizeof(juconf_node_validation_desc);
     root_validation.required = false;
     root_validation.constraints = NULL;
     root_validation.constraint_count = 0;
@@ -1102,15 +1056,12 @@ test_callback_path_override_and_first_failure_are_returned(void)
     juconf_result *result;
 
     server_validators[0].abi_version = JUCONF_ABI_VERSION;
-    server_validators[0].struct_size = sizeof(juconf_validator_desc);
     server_validators[0].callback = descendant_failure_callback;
     server_validators[0].context = &override_calls;
     server_validators[1].abi_version = JUCONF_ABI_VERSION;
-    server_validators[1].struct_size = sizeof(juconf_validator_desc);
     server_validators[1].callback = counting_callback;
     server_validators[1].context = &later_calls;
     server_validation.abi_version = JUCONF_ABI_VERSION;
-    server_validation.struct_size = sizeof(juconf_node_validation_desc);
     server_validation.required = false;
     server_validation.constraints = NULL;
     server_validation.constraint_count = 0;
@@ -1119,7 +1070,6 @@ test_callback_path_override_and_first_failure_are_returned(void)
     server.validation = &server_validation;
 
     root_validators[0].abi_version = JUCONF_ABI_VERSION;
-    root_validators[0].struct_size = sizeof(juconf_validator_desc);
     root_validators[0].callback = counting_callback;
     root_validators[0].context = &root_calls;
     root_validation = required_validation;
@@ -1154,7 +1104,6 @@ test_deterministic_traversal_and_json_key_order_independence(void)
     juconf_constraint_desc constraints[1];
     juconf_node_validation_desc validation = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_node_validation_desc),
         false,
         constraints,
         1,
@@ -1292,13 +1241,11 @@ test_validation_declarations_are_checked_before_instances(void)
     juconf_constraint_desc constraints[2];
     juconf_validator_desc validator = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_validator_desc),
         checking_callback,
         NULL
     };
     juconf_node_validation_desc validation = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_node_validation_desc),
         false,
         &constraint,
         1,
@@ -1351,11 +1298,6 @@ test_validation_declarations_are_checked_before_instances(void)
     expect_validation_declaration_status(
         &validation, JUCONF_STATUS_INVALID_SCHEMA);
 
-    constraint = make_enum_constraint(duplicate_values, 1);
-    constraint.struct_size = sizeof(juconf_constraint_desc) - 1;
-    expect_validation_declaration_status(
-        &validation, JUCONF_STATUS_INVALID_SCHEMA);
-
     constraint = make_length_constraint(
         JUCONF_CONSTRAINT_STRING_MIN_LENGTH, 1);
     validation.validators = &validator;
@@ -1372,11 +1314,6 @@ test_validation_declarations_are_checked_before_instances(void)
     expect_validation_declaration_status(
         &validation, JUCONF_STATUS_INVALID_SCHEMA);
 
-    validator.abi_version = JUCONF_ABI_VERSION;
-    validator.struct_size = sizeof(juconf_validator_desc) - 1;
-    expect_validation_declaration_status(
-        &validation, JUCONF_STATUS_INVALID_SCHEMA);
-
     validation.validators = NULL;
     validation.validator_count = 1;
     expect_validation_declaration_status(
@@ -1389,12 +1326,6 @@ test_validation_declarations_are_checked_before_instances(void)
         &validation, JUCONF_STATUS_INVALID_SCHEMA);
 
     validation.abi_version = JUCONF_ABI_VERSION;
-    validation.struct_size = sizeof(juconf_node_validation_desc) - 1;
-    expect_validation_declaration_status(
-        &validation, JUCONF_STATUS_INVALID_SCHEMA);
-
-    validation.abi_version = JUCONF_ABI_VERSION;
-    validation.struct_size = sizeof(juconf_node_validation_desc);
     validation.required = true;
     validation.validators = NULL;
     validation.validator_count = 0;
@@ -1415,7 +1346,6 @@ test_required_containers_and_absent_optional_rules(void)
     juconf_node_desc optional = host_desc;
     juconf_node_desc empty_object = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_node_desc),
         "object",
         JUCONF_NODE_OBJECT,
         NULL,
@@ -1428,7 +1358,6 @@ test_required_containers_and_absent_optional_rules(void)
     };
     juconf_node_desc list_name = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_node_desc),
         "name",
         JUCONF_NODE_LEAF,
         NULL,
@@ -1441,7 +1370,6 @@ test_required_containers_and_absent_optional_rules(void)
     };
     juconf_node_desc list_item = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_node_desc),
         "item",
         JUCONF_NODE_OBJECT,
         &list_name,
@@ -1454,7 +1382,6 @@ test_required_containers_and_absent_optional_rules(void)
     };
     juconf_node_desc required_list = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_node_desc),
         "list",
         JUCONF_NODE_LIST,
         NULL,
@@ -1467,7 +1394,6 @@ test_required_containers_and_absent_optional_rules(void)
     };
     juconf_node_desc map_value = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_node_desc),
         "entry",
         JUCONF_NODE_LEAF,
         NULL,
@@ -1480,7 +1406,6 @@ test_required_containers_and_absent_optional_rules(void)
     };
     juconf_node_desc required_map = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_node_desc),
         "map",
         JUCONF_NODE_MAP,
         NULL,
@@ -1544,11 +1469,9 @@ test_required_containers_and_absent_optional_rules(void)
     optional.leaf_type = JUCONF_LEAF_ENUM;
     optional_constraints[0] = make_enum_constraint(accepted, 1);
     optional_validators[0].abi_version = JUCONF_ABI_VERSION;
-    optional_validators[0].struct_size = sizeof(juconf_validator_desc);
     optional_validators[0].callback = counting_callback;
     optional_validators[0].context = &optional_calls;
     optional_validation.abi_version = JUCONF_ABI_VERSION;
-    optional_validation.struct_size = sizeof(juconf_node_validation_desc);
     optional_validation.required = false;
     optional_validation.constraints = optional_constraints;
     optional_validation.constraint_count = 1;
@@ -1575,7 +1498,6 @@ test_builtin_constraints_use_declared_order(void)
     juconf_node_desc leaf = host_desc;
     juconf_node_validation_desc validation = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_node_validation_desc),
         false,
         constraints,
         2,
@@ -1627,13 +1549,11 @@ test_callback_failure_defaults_message_and_current_path(void)
     int calls = 0;
     juconf_validator_desc validator = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_validator_desc),
         blank_failure_callback,
         &calls
     };
     juconf_node_validation_desc validation = {
         JUCONF_ABI_VERSION,
-        sizeof(juconf_node_validation_desc),
         false,
         NULL,
         0,

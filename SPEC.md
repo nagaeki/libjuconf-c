@@ -137,7 +137,7 @@ Validator Version, and any Consumer-owned JSON format version are independent.
 | Version | Identifies | Owner |
 | --- | --- | --- |
 | Package or release version | The published software release, starting at `0.1.0` | `libjuconf-c` |
-| Public ABI version | The binary C interface, starting at `1` | `libjuconf-c` |
+| Public ABI version | The public C descriptor and compiled-interface layout, starting at `1` | `libjuconf-c` |
 | Configuration Schema Version | Structural shape: node names and nesting, node kinds, identity rules, and leaf storage types | Supplier of the selected structural schema |
 | Validator Version | Completeness and value rules: requiredness, allowed enum values, limits, constraints, and callbacks | Library supplying shared rules or Consumer supplying extension rules |
 
@@ -175,8 +175,10 @@ each validator supplier's version when reproducing that result matters.
   representation of a tree. Persisted schemas and Consumer envelopes require
   their own explicit versioning by the Consumer.
 
-Compatible packaging updates do not change the ABI version. Incompatible ABI
-changes require explicit version handling.
+Consumers rebuild against the matching headers when changing `libjuconf-c`
+versions. Binary compatibility across library versions is not promised. A
+public descriptor or compiled-interface layout change increments the ABI
+version.
 
 ## Core Concepts
 
@@ -408,7 +410,6 @@ Structural schema descriptors are versioned C structures starting with:
 
 ```c
 uint32_t abi_version;
-size_t struct_size;
 ```
 
 Unused pointer and count fields are null or zero. Arrays are bounded by explicit
@@ -416,7 +417,7 @@ counts; callers must not rely on sentinel entries.
 
 A structural schema declaration is invalid if:
 
-- its ABI version is unsupported or its declared size is too small;
+- its ABI version is unsupported;
 - it is null, cyclic, or has an invalid or duplicate name;
 - it uses an unsupported node kind or leaf type;
 - unused fields contain inconsistent values;
@@ -723,8 +724,7 @@ typedef enum juconf_status {
 
 Status meanings:
 
-- `INVALID_ARGUMENT`: null pointer, invalid ABI version, or incompatible
-  descriptor size.
+- `INVALID_ARGUMENT`: null pointer or invalid ABI version.
 - `INVALID_SCHEMA`: malformed or unsupported structural schema or validation
   declaration.
 - `INVALID_JSON`: malformed JSON, invalid UTF-8, trailing content, duplicate
@@ -757,11 +757,13 @@ into them.
 - Declaration-only public headers compile as strict C99.
 - Declaration-only headers never include `json-c` or expose `json-c` types.
 - Public trees, paths, values, and results are opaque.
-- Public descriptors are versioned with `abi_version` and `struct_size`.
+- Public descriptors are versioned with `abi_version`.
 - Public enum values are explicitly assigned and append-only.
 - `JUCONF_ABI_VERSION` has value `1`.
-- New optional descriptor fields are added only within the declared
-  `struct_size` or under a new ABI version.
+- Consumers rebuild against matching headers when changing library versions;
+  binary compatibility across library versions is not promised.
+- A public descriptor or compiled-interface layout change increments
+  `JUCONF_ABI_VERSION`.
 - Library-owned memory is released by the matching public release function.
 - There are no process-global streams, mutable caches, or singleton objects.
 - The shared library uses hidden visibility and exports only public symbols.
@@ -849,9 +851,8 @@ Implementation tests will use public interfaces only.
 
 - Validate every node form, leaf storage type, identity declaration, and
   versioned descriptor field.
-- Reject cycles, unsupported ABI versions, undersized descriptors, duplicate
-  child names, inconsistent unused fields, invalid maps or lists, and invalid
-  validation declarations.
+- Reject cycles, unsupported ABI versions, duplicate child names, inconsistent
+  unused fields, invalid maps or lists, and invalid validation declarations.
 - Verify structural schema descriptors remain caller-owned and are not
   mutated.
 
@@ -929,7 +930,7 @@ Implementation tests will use public interfaces only.
 - Verify declaration-only inclusion does not include or expose `json-c`.
 - Compile `JUCONF_IMPLEMENTATION` and each selected group of implementation
   modules and their dependencies.
-- Verify ABI-version and descriptor-size rejection.
+- Verify unsupported ABI versions are rejected.
 - Build and install shared and optional static artifacts.
 - Exercise representative CMake, pkg-config, and header-only Consumers.
 - Exercise a structural-only Consumer with no `validate`, `edit`, or `junos`
