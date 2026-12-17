@@ -1057,6 +1057,54 @@ test_canonical_json_round_trips_double_values_exactly(void)
     juconf_path_destroy(ratio);
 }
 
+static void
+test_canonical_json_round_trips_utf8_schema_names(void)
+{
+    static const char name[] = "caf\xc3\xa9";
+    static const char document[] = "{\"caf\xc3\xa9\":\"value\"}";
+    juconf_node_desc fields[1];
+    juconf_node_desc root = root_desc;
+    juconf_schema_desc schema = config_schema;
+    juconf_tree *tree;
+    juconf_tree *round_trip;
+    juconf_result *result = NULL;
+    char *json;
+    char *round_trip_json;
+    size_t json_length = 0;
+    size_t round_trip_length = 0;
+
+    fields[0] = description_desc;
+    fields[0].name = name;
+    root.children = fields;
+    root.child_count = 1;
+    schema.root = &root;
+
+    tree = juconf_tree_from_json(
+        &schema, document, strlen(document), &result);
+    CHECK(tree != NULL);
+    CHECK(result == NULL);
+    json = juconf_tree_to_json(tree, &json_length, &result);
+    CHECK(json != NULL);
+    CHECK(result == NULL);
+    round_trip = juconf_tree_from_json(
+        &schema, json, json_length, &result);
+    CHECK(round_trip != NULL);
+    CHECK(result == NULL);
+    round_trip_json = juconf_tree_to_json(
+        round_trip, &round_trip_length, &result);
+    CHECK(round_trip_json != NULL);
+    CHECK(result == NULL);
+    CHECK(round_trip_length == json_length);
+    if (round_trip_json != NULL) {
+        CHECK(strcmp(round_trip_json, json) == 0);
+    }
+
+    juconf_tree_json_destroy(round_trip_json);
+    juconf_tree_destroy(round_trip);
+    juconf_tree_json_destroy(json);
+    juconf_tree_destroy(tree);
+}
+
 int
 main(void)
 {
@@ -1071,6 +1119,7 @@ main(void)
     test_edited_tree_serializes_in_canonical_order();
     test_json_escapes_nul_and_round_trips_utf8();
     test_canonical_json_round_trips_double_values_exactly();
+    test_canonical_json_round_trips_utf8_schema_names();
     if (failures != 0) {
         fprintf(stderr, "%d test check(s) failed\n", failures);
         return 1;

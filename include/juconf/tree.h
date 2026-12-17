@@ -2464,60 +2464,7 @@ juconf_tree_identity_leaf_at(
 bool
 juconf_tree_internal_utf8_valid(const char *text, size_t length)
 {
-    size_t i = 0;
-
-    while (i < length) {
-        unsigned char first = (unsigned char)text[i];
-        size_t remaining = length - i;
-
-        if (first <= 0x7f) {
-            ++i;
-            continue;
-        }
-        if (first >= 0xc2 && first <= 0xdf) {
-            if (remaining < 2 ||
-                ((unsigned char)text[i + 1] & 0xc0) != 0x80) {
-                return false;
-            }
-            i += 2;
-            continue;
-        }
-        if (first >= 0xe0 && first <= 0xef) {
-            unsigned char second;
-
-            if (remaining < 3) {
-                return false;
-            }
-            second = (unsigned char)text[i + 1];
-            if ((second & 0xc0) != 0x80 ||
-                ((unsigned char)text[i + 2] & 0xc0) != 0x80 ||
-                (first == 0xe0 && second < 0xa0) ||
-                (first == 0xed && second >= 0xa0)) {
-                return false;
-            }
-            i += 3;
-            continue;
-        }
-        if (first >= 0xf0 && first <= 0xf4) {
-            unsigned char second;
-
-            if (remaining < 4) {
-                return false;
-            }
-            second = (unsigned char)text[i + 1];
-            if ((second & 0xc0) != 0x80 ||
-                ((unsigned char)text[i + 2] & 0xc0) != 0x80 ||
-                ((unsigned char)text[i + 3] & 0xc0) != 0x80 ||
-                (first == 0xf0 && second < 0x90) ||
-                (first == 0xf4 && second >= 0x90)) {
-                return false;
-            }
-            i += 4;
-            continue;
-        }
-        return false;
-    }
-    return true;
+    return juconf_result_internal_utf8_valid(text, length);
 }
 
 static juconf_value *

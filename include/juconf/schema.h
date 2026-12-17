@@ -59,7 +59,9 @@ juconf_schema_validate(const juconf_schema_desc *schema);
 static bool
 juconf_schema_name_valid(const char *name)
 {
-    return name != NULL && name[0] != '\0' && strchr(name, '/') == NULL;
+    return name != NULL && name[0] != '\0' &&
+           strchr(name, '/') == NULL &&
+           juconf_result_internal_utf8_valid(name, strlen(name));
 }
 
 static const juconf_node_desc *

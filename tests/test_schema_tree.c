@@ -1392,6 +1392,9 @@ expect_node_schema_status(
 static void
 test_schema_validation_covers_all_node_forms(void)
 {
+    static const char invalid_utf8_name[] = {
+        'b', 'a', 'd', (char)0xff, '\0'
+    };
     juconf_node_desc invalid = servers_desc;
     juconf_node_desc invalid_item = plugin_item_desc;
     juconf_node_desc identity_nodes[1];
@@ -1517,6 +1520,14 @@ test_schema_validation_covers_all_node_forms(void)
     invalid = host_desc;
     invalid.leaf_type = (juconf_leaf_type)7;
     expect_node_schema_status(&invalid, JUCONF_STATUS_INVALID_SCHEMA);
+
+    invalid = host_desc;
+    invalid.name = invalid_utf8_name;
+    expect_node_schema_status(&invalid, JUCONF_STATUS_INVALID_SCHEMA);
+
+    invalid = host_desc;
+    invalid.name = "caf\xc3\xa9";
+    expect_node_schema_status(&invalid, JUCONF_STATUS_OK);
 
     root = root_desc;
     root.kind = JUCONF_NODE_MAP;
