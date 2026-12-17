@@ -113,6 +113,7 @@ if(BUILD_TESTING)
         result
         schema
         tree
+        edit
         juconf
     )
         add_library(
@@ -134,6 +135,11 @@ if(BUILD_TESTING)
     target_link_libraries(juconf_tests PRIVATE juconf::juconf)
     juconf_enable_warnings(juconf_tests)
     add_test(NAME juconf_tests COMMAND juconf_tests)
+
+    add_executable(juconf_edit_tests tests/test_edit_tree.c)
+    target_link_libraries(juconf_edit_tests PRIVATE juconf::juconf)
+    juconf_enable_warnings(juconf_edit_tests)
+    add_test(NAME juconf_edit_tests COMMAND juconf_edit_tests)
 
     add_executable(
         juconf_header_only_tests
@@ -207,5 +213,46 @@ if(BUILD_TESTING)
     add_test(
         NAME juconf_selected_header_only_tests
         COMMAND juconf_selected_header_only_tests
+    )
+
+    add_executable(
+        juconf_edit_selected_header_only_tests
+        tests/test_edit_tree.c
+    )
+    target_include_directories(
+        juconf_edit_selected_header_only_tests
+        PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    )
+    target_compile_definitions(
+        juconf_edit_selected_header_only_tests
+        PRIVATE
+            JUCONF_RESULT_IMPLEMENTATION
+            JUCONF_SCHEMA_IMPLEMENTATION
+            JUCONF_TREE_IMPLEMENTATION
+            JUCONF_EDIT_IMPLEMENTATION
+    )
+    if(TARGET json-c::json-c)
+        target_link_libraries(
+            juconf_edit_selected_header_only_tests
+            PRIVATE
+                json-c::json-c
+        )
+    else()
+        target_include_directories(
+            juconf_edit_selected_header_only_tests
+            PRIVATE
+                "${JUCONF_JSON_C_INCLUDE_DIR}"
+        )
+        target_link_libraries(
+            juconf_edit_selected_header_only_tests
+            PRIVATE
+                "${JUCONF_JSON_C_LIBRARY}"
+        )
+    endif()
+    juconf_enable_warnings(juconf_edit_selected_header_only_tests)
+    add_test(
+        NAME juconf_edit_selected_header_only_tests
+        COMMAND juconf_edit_selected_header_only_tests
     )
 endif()

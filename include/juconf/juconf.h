@@ -4,5 +4,6 @@
 #include <juconf/result.h>
 #include <juconf/schema.h>
 #include <juconf/tree.h>
+#include <juconf/edit.h>
 
 #endif

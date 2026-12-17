@@ -155,6 +155,8 @@ typedef struct juconf_tree_node {
     juconf_value *value;
     struct juconf_tree_node *children;
     struct juconf_tree_node *next;
+    bool list_item;
+    bool identity_leaf;
 } juconf_tree_node;
 
 struct juconf_tree {
@@ -628,7 +630,29 @@ juconf_tree_node_attach(
 {
     juconf_tree_node **position = &parent->children;
 
-    if (parent->schema->kind == JUCONF_NODE_MAP) {
+    if (parent->schema->kind == JUCONF_NODE_OBJECT) {
+        size_t child_index = parent->schema->child_count;
+        for (size_t i = 0; i < parent->schema->child_count; ++i) {
+            if (&parent->schema->children[i] == child->schema) {
+                child_index = i;
+                break;
+            }
+        }
+        while (*position != NULL) {
+            size_t position_index = parent->schema->child_count;
+            for (size_t i = 0; i < parent->schema->child_count; ++i) {
+                if (&parent->schema->children[i] ==
+                    (*position)->schema) {
+                    position_index = i;
+                    break;
+                }
+            }
+            if (position_index > child_index) {
+                break;
+            }
+            position = &(*position)->next;
+        }
+    } else if (parent->schema->kind == JUCONF_NODE_MAP) {
         while (*position != NULL &&
                strcmp((*position)->name, child->name) < 0) {
             position = &(*position)->next;
@@ -1062,10 +1086,20 @@ juconf_tree_restore_node(
                     result);
             }
             juconf_tree_node_attach(node, item_node);
+            item_node->list_item = true;
             if (!juconf_tree_restore_object(
                     item_node, item, builder, numbers, result)) {
                 --builder->count;
                 return false;
+            }
+            {
+                juconf_tree_node *identity_node =
+                    juconf_tree_node_child(
+                        item_node, node->schema->identity_leaf);
+
+                if (identity_node != NULL) {
+                    identity_node->identity_leaf = true;
+                }
             }
             --builder->count;
         }
@@ -2332,6 +2366,666 @@ juconf_tree_identity_leaf_at(
     }
     return node->schema->identity_leaf;
 }
+
+#if defined(JUCONF_EDIT_IMPLEMENTATION) || \
+    defined(JUCONF_IMPLEMENTATION)
+
+/*
+ * The edit module uses these tree-owned helpers instead of inspecting or
+ * changing the private node layout itself.
+ */
+static bool
+juconf_tree_internal_utf8_valid(const char *text, size_t length)
+{
+    size_t i = 0;
+
+    while (i < length) {
+        unsigned char first = (unsigned char)text[i];
+        size_t remaining = length - i;
+
+        if (first <= 0x7f) {
+            ++i;
+            continue;
+        }
+        if (first >= 0xc2 && first <= 0xdf) {
+            if (remaining < 2 ||
+                ((unsigned char)text[i + 1] & 0xc0) != 0x80) {
+                return false;
+            }
+            i += 2;
+            continue;
+        }
+        if (first >= 0xe0 && first <= 0xef) {
+            unsigned char second;
+
+            if (remaining < 3) {
+                return false;
+            }
+            second = (unsigned char)text[i + 1];
+            if ((second & 0xc0) != 0x80 ||
+                ((unsigned char)text[i + 2] & 0xc0) != 0x80 ||
+                (first == 0xe0 && second < 0xa0) ||
+                (first == 0xed && second >= 0xa0)) {
+                return false;
+            }
+            i += 3;
+            continue;
+        }
+        if (first >= 0xf0 && first <= 0xf4) {
+            unsigned char second;
+
+            if (remaining < 4) {
+                return false;
+            }
+            second = (unsigned char)text[i + 1];
+            if ((second & 0xc0) != 0x80 ||
+                ((unsigned char)text[i + 2] & 0xc0) != 0x80 ||
+                ((unsigned char)text[i + 3] & 0xc0) != 0x80 ||
+                (first == 0xf0 && second < 0x90) ||
+                (first == 0xf4 && second >= 0x90)) {
+                return false;
+            }
+            i += 4;
+            continue;
+        }
+        return false;
+    }
+    return true;
+}
+
+static juconf_value *
+juconf_tree_internal_value_copy(const juconf_value *source)
+{
+    juconf_value *copy;
+
+    if (source == NULL) {
+        return NULL;
+    }
+    copy = calloc(1, sizeof(*copy));
+    if (copy == NULL) {
+        return NULL;
+    }
+    copy->type = source->type;
+    copy->length = source->length;
+    if (source->type == JUCONF_LEAF_STRING ||
+        source->type == JUCONF_LEAF_ENUM) {
+        copy->text =
+            juconf_string_copy(source->text, source->length);
+        if (copy->text == NULL) {
+            free(copy);
+            return NULL;
+        }
+    } else {
+        copy->data = source->data;
+    }
+    return copy;
+}
+
+static juconf_tree_node *
+juconf_tree_internal_node_copy(const juconf_tree_node *source)
+{
+    juconf_tree_node *first = NULL;
+    juconf_tree_node **tail = &first;
+
+    while (source != NULL) {
+        juconf_tree_node *copy =
+            juconf_tree_node_new(source->schema, source->name);
+
+        if (copy == NULL) {
+            juconf_tree_node_destroy(first);
+            return NULL;
+        }
+        if (source->value != NULL) {
+            copy->value =
+                juconf_tree_internal_value_copy(source->value);
+            if (copy->value == NULL) {
+                juconf_tree_node_destroy(copy);
+                juconf_tree_node_destroy(first);
+                return NULL;
+            }
+        }
+        copy->children =
+            juconf_tree_internal_node_copy(source->children);
+        if (source->children != NULL && copy->children == NULL) {
+            juconf_tree_node_destroy(copy);
+            juconf_tree_node_destroy(first);
+            return NULL;
+        }
+        *tail = copy;
+        tail = &copy->next;
+        copy->list_item = source->list_item;
+        copy->identity_leaf = source->identity_leaf;
+        source = source->next;
+    }
+    return first;
+}
+
+static juconf_tree *
+juconf_tree_internal_copy(const juconf_tree *source)
+{
+    juconf_tree *copy;
+
+    if (source == NULL) {
+        return NULL;
+    }
+    copy = calloc(1, sizeof(*copy));
+    if (copy == NULL) {
+        return NULL;
+    }
+    copy->schema = source->schema;
+    copy->root = juconf_tree_internal_node_copy(source->root);
+    if (copy->root == NULL) {
+        free(copy);
+        return NULL;
+    }
+    return copy;
+}
+
+static void
+juconf_tree_internal_commit(
+    juconf_tree *destination,
+    juconf_tree *working)
+{
+    juconf_tree_node_destroy(destination->root);
+    destination->root = working->root;
+    working->root = NULL;
+    juconf_tree_destroy(working);
+}
+
+static const juconf_node_desc *
+juconf_tree_internal_node_schema(const juconf_tree_node *node)
+{
+    return node == NULL ? NULL : node->schema;
+}
+
+static void
+juconf_tree_internal_error(
+    juconf_result **result,
+    juconf_status status,
+    const char *message,
+    const juconf_path *path)
+{
+    if (result != NULL) {
+        *result = juconf_result_new(
+            status,
+            message,
+            path == NULL ? NULL : path->text);
+    }
+}
+
+static bool
+juconf_tree_internal_set_string(
+    juconf_tree_node *node,
+    const char *value,
+    size_t length);
+
+static juconf_tree_node *
+juconf_tree_internal_resolve_or_create(
+    juconf_tree *tree,
+    const juconf_path *path,
+    juconf_result **result)
+{
+    juconf_tree_node *node;
+
+    if (tree == NULL || path == NULL || tree->root == NULL) {
+        juconf_tree_internal_error(
+            result,
+            JUCONF_STATUS_INVALID_ARGUMENT,
+            "tree and path are required",
+            path);
+        return NULL;
+    }
+    node = tree->root;
+    for (size_t i = 0; i < path->segment_count; ++i) {
+        const char *segment = path->segments[i];
+        juconf_node_kind kind = node->schema->kind;
+        juconf_tree_node *child;
+
+        if (kind == JUCONF_NODE_OBJECT) {
+            const juconf_node_desc *schema =
+                juconf_schema_child_named(node->schema, segment);
+
+            if (schema == NULL) {
+                juconf_tree_internal_error(
+                    result,
+                    JUCONF_STATUS_INVALID_PATH,
+                    "path does not match an object child",
+                    path);
+                return NULL;
+            }
+            child = juconf_tree_node_child(node, segment);
+            if (child == NULL) {
+                child = juconf_tree_node_new(schema, segment);
+                if (child == NULL) {
+                    juconf_tree_internal_error(
+                        result,
+                        JUCONF_STATUS_INTERNAL_ERROR,
+                        "out of memory",
+                        path);
+                    return NULL;
+                }
+                juconf_tree_node_attach(node, child);
+            }
+        } else if (kind == JUCONF_NODE_MAP) {
+            size_t segment_length = strlen(segment);
+
+            if (!juconf_tree_internal_utf8_valid(
+                    segment, segment_length)) {
+                juconf_tree_internal_error(
+                    result,
+                    JUCONF_STATUS_INVALID_VALUE,
+                    "map key is not valid UTF-8",
+                    path);
+                return NULL;
+            }
+            child = juconf_tree_node_child(node, segment);
+            if (child == NULL) {
+                child = juconf_tree_node_new(
+                    node->schema->dynamic_child, segment);
+                if (child == NULL) {
+                    juconf_tree_internal_error(
+                        result,
+                        JUCONF_STATUS_INTERNAL_ERROR,
+                        "out of memory",
+                        path);
+                    return NULL;
+                }
+                juconf_tree_node_attach(node, child);
+            }
+        } else if (kind == JUCONF_NODE_LIST) {
+            size_t segment_length = strlen(segment);
+
+            if (!juconf_tree_internal_utf8_valid(
+                    segment, segment_length)) {
+                juconf_tree_internal_error(
+                    result,
+                    JUCONF_STATUS_INVALID_VALUE,
+                    "named-list identity is not valid UTF-8",
+                    path);
+                return NULL;
+            }
+            child = juconf_tree_node_child(node, segment);
+            if (child == NULL) {
+                const juconf_node_desc *identity_schema =
+                    juconf_schema_child_named(
+                        node->schema->list_item,
+                        node->schema->identity_leaf);
+                juconf_tree_node *identity;
+
+                child = juconf_tree_node_new(
+                    node->schema->list_item, segment);
+                if (child == NULL) {
+                    juconf_tree_internal_error(
+                        result,
+                        JUCONF_STATUS_INTERNAL_ERROR,
+                        "out of memory",
+                        path);
+                    return NULL;
+                }
+                identity = juconf_tree_node_new(
+                    identity_schema, identity_schema->name);
+                if (identity == NULL) {
+                    juconf_tree_node_destroy(child);
+                    juconf_tree_internal_error(
+                        result,
+                        JUCONF_STATUS_INTERNAL_ERROR,
+                        "out of memory",
+                        path);
+                    return NULL;
+                }
+                child->list_item = true;
+                identity->identity_leaf = true;
+                if (!juconf_tree_internal_set_string(
+                        identity, segment, segment_length)) {
+                    juconf_tree_node_destroy(identity);
+                    juconf_tree_node_destroy(child);
+                    juconf_tree_internal_error(
+                        result,
+                        JUCONF_STATUS_INTERNAL_ERROR,
+                        "out of memory",
+                        path);
+                    return NULL;
+                }
+                juconf_tree_node_attach(child, identity);
+                juconf_tree_node_attach(node, child);
+            }
+        } else {
+            juconf_tree_internal_error(
+                result,
+                JUCONF_STATUS_INVALID_PATH,
+                "path traverses through a leaf",
+                path);
+            return NULL;
+        }
+        node = child;
+    }
+    return node;
+}
+
+static bool
+juconf_tree_internal_set_string(
+    juconf_tree_node *node,
+    const char *value,
+    size_t length)
+{
+    juconf_value *replacement = calloc(1, sizeof(*replacement));
+
+    if (replacement == NULL) {
+        return false;
+    }
+    replacement->type = node->schema->leaf_type;
+    replacement->text = juconf_string_copy(value, length);
+    if (replacement->text == NULL) {
+        free(replacement);
+        return false;
+    }
+    replacement->length = length;
+    if (node->value != NULL) {
+        free(node->value->text);
+        free(node->value);
+    }
+    node->value = replacement;
+    return true;
+}
+
+static juconf_tree_node *
+juconf_tree_internal_find_list_item(
+    juconf_tree_node *list,
+    const char *identity,
+    size_t identity_length)
+{
+    if (list == NULL || identity == NULL ||
+        list->schema->kind != JUCONF_NODE_LIST) {
+        return NULL;
+    }
+    for (juconf_tree_node *item = list->children;
+         item != NULL;
+         item = item->next) {
+        if (item->name != NULL &&
+            strlen(item->name) == identity_length &&
+            memcmp(item->name, identity, identity_length) == 0) {
+            return item;
+        }
+    }
+    return NULL;
+}
+
+static juconf_tree_node *
+juconf_tree_internal_list_item_new(
+    const juconf_node_desc *schema,
+    const char *name,
+    size_t name_length)
+{
+    juconf_tree_node *node = calloc(1, sizeof(*node));
+
+    if (node == NULL) {
+        return NULL;
+    }
+    node->schema = schema;
+    node->name = juconf_string_copy(name, name_length);
+    if (node->name == NULL) {
+        free(node);
+        return NULL;
+    }
+    return node;
+}
+
+static juconf_tree_node *
+juconf_tree_internal_append_list_item(
+    juconf_tree_node *list,
+    const char *identity,
+    size_t identity_length,
+    juconf_result **result)
+{
+    const juconf_node_desc *identity_schema;
+    juconf_tree_node *item;
+    juconf_tree_node *identity_node;
+
+    identity_schema = juconf_schema_child_named(
+        list->schema->list_item, list->schema->identity_leaf);
+    item = juconf_tree_internal_list_item_new(
+        list->schema->list_item, identity, identity_length);
+    if (item == NULL) {
+        juconf_tree_internal_error(
+            result,
+            JUCONF_STATUS_INTERNAL_ERROR,
+            "out of memory",
+            NULL);
+        return NULL;
+    }
+    identity_node = juconf_tree_node_new(
+        identity_schema, identity_schema->name);
+    if (identity_node == NULL) {
+        juconf_tree_node_destroy(item);
+        juconf_tree_internal_error(
+            result,
+            JUCONF_STATUS_INTERNAL_ERROR,
+            "out of memory",
+            NULL);
+        return NULL;
+    }
+    if (!juconf_tree_internal_set_string(
+            identity_node, identity, identity_length)) {
+        juconf_tree_node_destroy(identity_node);
+        juconf_tree_node_destroy(item);
+        juconf_tree_internal_error(
+            result,
+            JUCONF_STATUS_INTERNAL_ERROR,
+            "out of memory",
+            NULL);
+        return NULL;
+    }
+    item->list_item = true;
+    identity_node->identity_leaf = true;
+    juconf_tree_node_attach(item, identity_node);
+    juconf_tree_node_attach(list, item);
+    return item;
+}
+
+static bool
+juconf_tree_internal_reidentify_list_item(
+    juconf_tree_node *item,
+    const char *new_identity,
+    size_t new_identity_length)
+{
+    char *new_name;
+    juconf_tree_node *identity_node = NULL;
+
+    if (item == NULL || !item->list_item ||
+        new_identity == NULL) {
+        return false;
+    }
+    for (juconf_tree_node *child = item->children;
+         child != NULL;
+         child = child->next) {
+        if (child->identity_leaf) {
+            identity_node = child;
+            break;
+        }
+    }
+    if (identity_node == NULL) {
+        return false;
+    }
+    new_name = juconf_string_copy(
+        new_identity, new_identity_length);
+    if (new_name == NULL) {
+        return false;
+    }
+    if (!juconf_tree_internal_set_string(
+            identity_node, new_identity, new_identity_length)) {
+        free(new_name);
+        return false;
+    }
+    free(item->name);
+    item->name = new_name;
+    return true;
+}
+
+static bool
+juconf_tree_internal_identity_accepts_text(
+    const juconf_tree_node *node,
+    const char *text,
+    size_t length)
+{
+    size_t existing_length = 0;
+    const char *existing;
+
+    if (node == NULL || !node->identity_leaf) {
+        return true;
+    }
+    if (node->value == NULL) {
+        return true;
+    }
+    existing = juconf_value_as_string(
+        node->value, &existing_length);
+    return existing != NULL &&
+           existing_length == length &&
+           memcmp(existing, text, length) == 0;
+}
+
+static bool
+juconf_tree_internal_set_int64(
+    juconf_tree_node *node,
+    int64_t value)
+{
+    juconf_value *replacement = calloc(1, sizeof(*replacement));
+
+    if (replacement == NULL) {
+        return false;
+    }
+    replacement->type = JUCONF_LEAF_INT64;
+    replacement->data.int64_value = value;
+    if (node->value != NULL) {
+        free(node->value->text);
+        free(node->value);
+    }
+    node->value = replacement;
+    return true;
+}
+
+static bool
+juconf_tree_internal_set_uint64(
+    juconf_tree_node *node,
+    uint64_t value)
+{
+    juconf_value *replacement = calloc(1, sizeof(*replacement));
+
+    if (replacement == NULL) {
+        return false;
+    }
+    replacement->type = JUCONF_LEAF_UINT64;
+    replacement->data.uint64_value = value;
+    if (node->value != NULL) {
+        free(node->value->text);
+        free(node->value);
+    }
+    node->value = replacement;
+    return true;
+}
+
+static bool
+juconf_tree_internal_set_double(
+    juconf_tree_node *node,
+    double value)
+{
+    juconf_value *replacement = calloc(1, sizeof(*replacement));
+
+    if (replacement == NULL) {
+        return false;
+    }
+    replacement->type = JUCONF_LEAF_DOUBLE;
+    replacement->data.double_value = value;
+    if (node->value != NULL) {
+        free(node->value->text);
+        free(node->value);
+    }
+    node->value = replacement;
+    return true;
+}
+
+static bool
+juconf_tree_internal_set_bool(
+    juconf_tree_node *node,
+    bool value)
+{
+    juconf_value *replacement = calloc(1, sizeof(*replacement));
+
+    if (replacement == NULL) {
+        return false;
+    }
+    replacement->type = JUCONF_LEAF_BOOL;
+    replacement->data.bool_value = value;
+    if (node->value != NULL) {
+        free(node->value->text);
+        free(node->value);
+    }
+    node->value = replacement;
+    return true;
+}
+
+static bool
+juconf_tree_internal_delete_node(
+    juconf_tree *tree,
+    const juconf_path *path,
+    juconf_result **result)
+{
+    juconf_tree_node *parent = NULL;
+    juconf_tree_node *node;
+
+    if (path->segment_count == 0) {
+        juconf_tree_internal_error(
+            result,
+            JUCONF_STATUS_INVALID_PATH,
+            "cannot delete the tree root",
+            path);
+        return false;
+    }
+    node = tree->root;
+    for (size_t i = 0; i < path->segment_count; ++i) {
+        const char *segment = path->segments[i];
+        juconf_tree_node *child = NULL;
+
+        parent = node;
+        if (parent->schema->kind == JUCONF_NODE_OBJECT ||
+            parent->schema->kind == JUCONF_NODE_MAP) {
+            child = juconf_tree_node_child(parent, segment);
+        } else if (parent->schema->kind == JUCONF_NODE_LIST) {
+            child = juconf_tree_internal_find_list_item(
+                parent, segment, strlen(segment));
+        }
+        if (child == NULL) {
+            juconf_tree_internal_error(
+                result,
+                JUCONF_STATUS_INVALID_PATH,
+                "delete path does not exist",
+                path);
+            return false;
+        }
+        node = child;
+    }
+    if (node->identity_leaf) {
+        juconf_tree_internal_error(
+            result,
+            JUCONF_STATUS_INVALID_PATH,
+            "delete the named-list item instead of its identity leaf",
+            path);
+        return false;
+    }
+    {
+        juconf_tree_node **position = &parent->children;
+
+        while (*position != node) {
+            position = &(*position)->next;
+        }
+        *position = node->next;
+        node->next = NULL;
+        juconf_tree_node_destroy(node);
+    }
+    return true;
+}
+
+#endif
+
 #endif
 
 #endif
