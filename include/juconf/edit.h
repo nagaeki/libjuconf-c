@@ -100,6 +100,8 @@ juconf_tree_json_destroy(char *json);
 #if defined(JUCONF_EDIT_IMPLEMENTATION) || \
     defined(JUCONF_IMPLEMENTATION)
 #include <float.h>
+#include <json-c/json.h>
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -121,7 +123,7 @@ juconf_edit_error(
     const juconf_path *path)
 {
     if (result != NULL) {
-        *result = juconf_result_new(
+        *result = juconf_result_internal_new(
             status,
             message,
             path == NULL ? NULL : juconf_path_text(path));
@@ -435,7 +437,7 @@ juconf_tree_copy(
     }
     if (tree == NULL) {
         if (result != NULL) {
-            *result = juconf_result_new(
+            *result = juconf_result_internal_new(
                 JUCONF_STATUS_INVALID_ARGUMENT,
                 "tree is required",
                 NULL);
@@ -444,7 +446,7 @@ juconf_tree_copy(
     }
     copy = juconf_tree_internal_copy(tree);
     if (copy == NULL && result != NULL) {
-        *result = juconf_result_new(
+        *result = juconf_result_internal_new(
             JUCONF_STATUS_INTERNAL_ERROR,
             "out of memory",
             NULL);
@@ -966,7 +968,7 @@ juconf_tree_to_json(
     }
     if (tree == NULL) {
         if (result != NULL) {
-            *result = juconf_result_new(
+            *result = juconf_result_internal_new(
                 JUCONF_STATUS_INVALID_ARGUMENT,
                 "configuration tree is required",
                 NULL);

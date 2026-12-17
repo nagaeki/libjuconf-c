@@ -298,6 +298,12 @@ submodule without including the umbrella header.
 Dependencies are one-way. Modules communicate only through APIs declared in
 the owning public header. They must not inspect another module's opaque layout
 or free another module's handle except through its public release function.
+When one module needs implementation-only plumbing from another, the owning
+header declares that interface under implementation guards so declaration-only
+consumers do not see it, and the implementation keeps it out of the public
+ABI. Such interfaces do not add consumer-facing capabilities to the owning
+module; for example, the tree module owns node-level primitives that the
+optional edit module uses without exposing them as read-only tree operations.
 
 The dependency direction encodes the design boundaries:
 

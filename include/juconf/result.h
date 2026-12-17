@@ -7,8 +7,10 @@
 
 #if defined(__GNUC__) || defined(__clang__)
 #define JUCONF_PUBLIC __attribute__((visibility("default")))
+#define JUCONF_INTERNAL __attribute__((visibility("hidden")))
 #else
 #define JUCONF_PUBLIC
+#define JUCONF_INTERNAL
 #endif
 
 #define JUCONF_ABI_VERSION 1u
@@ -43,6 +45,25 @@ juconf_result_path(const juconf_result *result);
 
 JUCONF_PUBLIC void
 juconf_result_destroy(juconf_result *result);
+
+/*
+ * Result-owned implementation interface used by the other modules.
+ * It is hidden from declaration-only consumers and is not part of the public
+ * ABI.
+ */
+#if defined(JUCONF_RESULT_IMPLEMENTATION) || \
+    defined(JUCONF_SCHEMA_IMPLEMENTATION) || \
+    defined(JUCONF_TREE_IMPLEMENTATION) || \
+    defined(JUCONF_EDIT_IMPLEMENTATION) || \
+    defined(JUCONF_IMPLEMENTATION)
+
+JUCONF_INTERNAL juconf_result *
+juconf_result_internal_new(
+    juconf_status status,
+    const char *message,
+    const char *path);
+
+#endif
 
 #if defined(JUCONF_RESULT_IMPLEMENTATION) || \
     defined(JUCONF_IMPLEMENTATION)
@@ -96,6 +117,15 @@ juconf_result_new(
         }
     }
     return result;
+}
+
+juconf_result *
+juconf_result_internal_new(
+    juconf_status status,
+    const char *message,
+    const char *path)
+{
+    return juconf_result_new(status, message, path);
 }
 
 juconf_status

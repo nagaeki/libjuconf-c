@@ -123,6 +123,99 @@ juconf_tree_identity_leaf_at(
     const juconf_path *path,
     juconf_result **result);
 
+/*
+ * Tree-owned implementation interface for the optional edit module.
+ *
+ * The tree module owns the opaque node representation. These declarations let
+ * the edit module request tree operations without inspecting that
+ * representation. They are not part of the public ABI and are not visible to
+ * declaration-only consumers.
+ */
+#if defined(JUCONF_TREE_IMPLEMENTATION) || \
+    defined(JUCONF_EDIT_IMPLEMENTATION) || \
+    defined(JUCONF_IMPLEMENTATION)
+
+typedef struct juconf_tree_node juconf_tree_node;
+
+JUCONF_INTERNAL bool
+juconf_tree_internal_utf8_valid(const char *text, size_t length);
+
+JUCONF_INTERNAL juconf_tree *
+juconf_tree_internal_copy(const juconf_tree *source);
+
+JUCONF_INTERNAL void
+juconf_tree_internal_commit(
+    juconf_tree *destination,
+    juconf_tree *working);
+
+JUCONF_INTERNAL const juconf_node_desc *
+juconf_tree_internal_node_schema(const juconf_tree_node *node);
+
+JUCONF_INTERNAL juconf_tree_node *
+juconf_tree_internal_resolve_or_create(
+    juconf_tree *tree,
+    const juconf_path *path,
+    juconf_result **result);
+
+JUCONF_INTERNAL bool
+juconf_tree_internal_set_string(
+    juconf_tree_node *node,
+    const char *value,
+    size_t length);
+
+JUCONF_INTERNAL juconf_tree_node *
+juconf_tree_internal_find_list_item(
+    juconf_tree_node *list,
+    const char *identity,
+    size_t identity_length);
+
+JUCONF_INTERNAL juconf_tree_node *
+juconf_tree_internal_append_list_item(
+    juconf_tree_node *list,
+    const char *identity,
+    size_t identity_length,
+    juconf_result **result);
+
+JUCONF_INTERNAL bool
+juconf_tree_internal_reidentify_list_item(
+    juconf_tree_node *item,
+    const char *new_identity,
+    size_t new_identity_length);
+
+JUCONF_INTERNAL bool
+juconf_tree_internal_identity_accepts_text(
+    const juconf_tree_node *node,
+    const char *text,
+    size_t length);
+
+JUCONF_INTERNAL bool
+juconf_tree_internal_set_int64(
+    juconf_tree_node *node,
+    int64_t value);
+
+JUCONF_INTERNAL bool
+juconf_tree_internal_set_uint64(
+    juconf_tree_node *node,
+    uint64_t value);
+
+JUCONF_INTERNAL bool
+juconf_tree_internal_set_double(
+    juconf_tree_node *node,
+    double value);
+
+JUCONF_INTERNAL bool
+juconf_tree_internal_set_bool(
+    juconf_tree_node *node,
+    bool value);
+
+JUCONF_INTERNAL bool
+juconf_tree_internal_delete_node(
+    juconf_tree *tree,
+    const juconf_path *path,
+    juconf_result **result);
+
+#endif
+
 #if defined(JUCONF_TREE_IMPLEMENTATION) || \
     defined(JUCONF_IMPLEMENTATION)
 #include <json-c/json.h>
@@ -149,7 +242,7 @@ struct juconf_value {
     } data;
 };
 
-typedef struct juconf_tree_node {
+struct juconf_tree_node {
     const juconf_node_desc *schema;
     char *name;
     juconf_value *value;
@@ -157,7 +250,7 @@ typedef struct juconf_tree_node {
     struct juconf_tree_node *next;
     bool list_item;
     bool identity_leaf;
-} juconf_tree_node;
+};
 
 struct juconf_tree {
     const juconf_schema_desc *schema;
@@ -2367,14 +2460,8 @@ juconf_tree_identity_leaf_at(
     return node->schema->identity_leaf;
 }
 
-#if defined(JUCONF_EDIT_IMPLEMENTATION) || \
-    defined(JUCONF_IMPLEMENTATION)
-
-/*
- * The edit module uses these tree-owned helpers instead of inspecting or
- * changing the private node layout itself.
- */
-static bool
+/* Tree-owned internal interface declared above. */
+bool
 juconf_tree_internal_utf8_valid(const char *text, size_t length)
 {
     size_t i = 0;
@@ -2500,7 +2587,7 @@ juconf_tree_internal_node_copy(const juconf_tree_node *source)
     return first;
 }
 
-static juconf_tree *
+juconf_tree *
 juconf_tree_internal_copy(const juconf_tree *source)
 {
     juconf_tree *copy;
@@ -2521,7 +2608,7 @@ juconf_tree_internal_copy(const juconf_tree *source)
     return copy;
 }
 
-static void
+void
 juconf_tree_internal_commit(
     juconf_tree *destination,
     juconf_tree *working)
@@ -2532,7 +2619,7 @@ juconf_tree_internal_commit(
     juconf_tree_destroy(working);
 }
 
-static const juconf_node_desc *
+const juconf_node_desc *
 juconf_tree_internal_node_schema(const juconf_tree_node *node)
 {
     return node == NULL ? NULL : node->schema;
@@ -2553,13 +2640,7 @@ juconf_tree_internal_error(
     }
 }
 
-static bool
-juconf_tree_internal_set_string(
-    juconf_tree_node *node,
-    const char *value,
-    size_t length);
-
-static juconf_tree_node *
+juconf_tree_node *
 juconf_tree_internal_resolve_or_create(
     juconf_tree *tree,
     const juconf_path *path,
@@ -2702,7 +2783,7 @@ juconf_tree_internal_resolve_or_create(
     return node;
 }
 
-static bool
+bool
 juconf_tree_internal_set_string(
     juconf_tree_node *node,
     const char *value,
@@ -2728,7 +2809,7 @@ juconf_tree_internal_set_string(
     return true;
 }
 
-static juconf_tree_node *
+juconf_tree_node *
 juconf_tree_internal_find_list_item(
     juconf_tree_node *list,
     const char *identity,
@@ -2770,7 +2851,7 @@ juconf_tree_internal_list_item_new(
     return node;
 }
 
-static juconf_tree_node *
+juconf_tree_node *
 juconf_tree_internal_append_list_item(
     juconf_tree_node *list,
     const char *identity,
@@ -2822,7 +2903,7 @@ juconf_tree_internal_append_list_item(
     return item;
 }
 
-static bool
+bool
 juconf_tree_internal_reidentify_list_item(
     juconf_tree_node *item,
     const char *new_identity,
@@ -2861,7 +2942,7 @@ juconf_tree_internal_reidentify_list_item(
     return true;
 }
 
-static bool
+bool
 juconf_tree_internal_identity_accepts_text(
     const juconf_tree_node *node,
     const char *text,
@@ -2883,7 +2964,7 @@ juconf_tree_internal_identity_accepts_text(
            memcmp(existing, text, length) == 0;
 }
 
-static bool
+bool
 juconf_tree_internal_set_int64(
     juconf_tree_node *node,
     int64_t value)
@@ -2903,7 +2984,7 @@ juconf_tree_internal_set_int64(
     return true;
 }
 
-static bool
+bool
 juconf_tree_internal_set_uint64(
     juconf_tree_node *node,
     uint64_t value)
@@ -2923,7 +3004,7 @@ juconf_tree_internal_set_uint64(
     return true;
 }
 
-static bool
+bool
 juconf_tree_internal_set_double(
     juconf_tree_node *node,
     double value)
@@ -2943,7 +3024,7 @@ juconf_tree_internal_set_double(
     return true;
 }
 
-static bool
+bool
 juconf_tree_internal_set_bool(
     juconf_tree_node *node,
     bool value)
@@ -2963,7 +3044,7 @@ juconf_tree_internal_set_bool(
     return true;
 }
 
-static bool
+bool
 juconf_tree_internal_delete_node(
     juconf_tree *tree,
     const juconf_path *path,
@@ -3023,8 +3104,6 @@ juconf_tree_internal_delete_node(
     }
     return true;
 }
-
-#endif
 
 #endif
 
