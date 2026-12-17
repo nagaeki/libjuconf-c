@@ -791,42 +791,64 @@ juconf_edit_double_text(
     return true;
 }
 
-static json_object *
-juconf_edit_value_to_json(const juconf_value *value)
+static juconf_status
+juconf_edit_value_to_json(
+    const juconf_value *value,
+    json_object **serialized)
 {
     size_t length = 0;
     const char *text;
 
+    *serialized = NULL;
     switch (juconf_value_type(value)) {
     case JUCONF_LEAF_STRING:
     case JUCONF_LEAF_ENUM:
         text = juconf_value_as_string(value, &length);
-        return text != NULL && length <= (size_t)INT_MAX
-                   ? json_object_new_string_len(
-                         text, (int)length)
-                   : NULL;
+        if (text == NULL || length > (size_t)INT_MAX) {
+            return JUCONF_STATUS_INVALID_VALUE;
+        }
+        *serialized =
+            json_object_new_string_len(text, (int)length);
+        return *serialized == NULL
+                   ? JUCONF_STATUS_INTERNAL_ERROR
+                   : JUCONF_STATUS_OK;
     case JUCONF_LEAF_INT64:
-        return json_object_new_int64(
+        *serialized = json_object_new_int64(
             juconf_value_as_int64(value));
+        return *serialized == NULL
+                   ? JUCONF_STATUS_INTERNAL_ERROR
+                   : JUCONF_STATUS_OK;
     case JUCONF_LEAF_UINT64:
-        return json_object_new_uint64(
+        *serialized = json_object_new_uint64(
             juconf_value_as_uint64(value));
+        return *serialized == NULL
+                   ? JUCONF_STATUS_INTERNAL_ERROR
+                   : JUCONF_STATUS_OK;
     case JUCONF_LEAF_DOUBLE: {
         char text[160];
         double double_value = juconf_value_as_double(value);
 
-        if (!isfinite(double_value) ||
-            !juconf_edit_double_text(
-                double_value, text, sizeof(text))) {
-            return NULL;
+        if (!isfinite(double_value)) {
+            return JUCONF_STATUS_INVALID_VALUE;
         }
-        return json_object_new_double_s(double_value, text);
+        if (!juconf_edit_double_text(
+                double_value, text, sizeof(text))) {
+            return JUCONF_STATUS_INTERNAL_ERROR;
+        }
+        *serialized =
+            json_object_new_double_s(double_value, text);
+        return *serialized == NULL
+                   ? JUCONF_STATUS_INTERNAL_ERROR
+                   : JUCONF_STATUS_OK;
     }
     case JUCONF_LEAF_BOOL:
-        return json_object_new_boolean(
+        *serialized = json_object_new_boolean(
             juconf_value_as_bool(value));
+        return *serialized == NULL
+                   ? JUCONF_STATUS_INTERNAL_ERROR
+                   : JUCONF_STATUS_OK;
     default:
-        return NULL;
+        return JUCONF_STATUS_INVALID_VALUE;
     }
 }
 
@@ -853,14 +875,18 @@ juconf_edit_node_to_json(
     if (kind == JUCONF_NODE_LEAF) {
         const juconf_value *value =
             juconf_tree_get(tree, path, NULL);
+        juconf_status serialization_status;
 
         juconf_path_destroy(path);
-        serialized = juconf_edit_value_to_json(value);
-        if (serialized == NULL) {
+        serialization_status =
+            juconf_edit_value_to_json(value, &serialized);
+        if (serialization_status != JUCONF_STATUS_OK) {
             juconf_edit_error(
                 result,
-                JUCONF_STATUS_INVALID_VALUE,
-                "configuration value cannot be serialized",
+                serialization_status,
+                serialization_status == JUCONF_STATUS_INTERNAL_ERROR
+                    ? "out of memory"
+                    : "configuration value cannot be serialized",
                 NULL);
         }
         return serialized;
