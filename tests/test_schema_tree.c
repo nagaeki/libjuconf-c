@@ -1,4 +1,4 @@
-#include <juconf/juconf.h>
+#include <juconf/tree.h>
 
 #include <locale.h>
 #include <stdio.h>

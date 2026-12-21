@@ -1,0 +1,11 @@
+prefix=@CMAKE_INSTALL_PREFIX@
+exec_prefix=${prefix}
+libdir=${exec_prefix}/@CMAKE_INSTALL_LIBDIR@
+includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR@
+
+Name: libjuconf-c
+Description: Typed, schema-driven configuration model for C
+Version: @PROJECT_VERSION@
+Requires.private: json-c
+Libs: -L${libdir} -ljuconf
+Cflags: -I${includedir}

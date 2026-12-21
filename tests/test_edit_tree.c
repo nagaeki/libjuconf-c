@@ -1,4 +1,4 @@
-#include <juconf/juconf.h>
+#include <juconf/edit.h>
 
 #include <float.h>
 #include <locale.h>

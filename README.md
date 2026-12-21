@@ -21,10 +21,11 @@ tree, parser, validator, or result model.
 
 ## Project status
 
-This repository is at the initial documentation milestone. The public contract
-and architecture are defined in [`SPEC.md`](SPEC.md), [`GLOSSARY.md`](GLOSSARY.md),
-and [`docs/adr/`](docs/adr/); the library and packaging are not implemented
-yet.
+The initial 0.1.0 library is implemented as guarded public headers with one
+aggregate implementation unit. It can be consumed directly from source, as
+installed shared or static libraries, or through CMake and pkg-config metadata.
+The public contract and architecture are defined in [`SPEC.md`](SPEC.md),
+[`GLOSSARY.md`](GLOSSARY.md), and [`docs/adr/`](docs/adr/).
 
 Applications can use the domain-neutral core by itself, add the Junos layer
 when they work with Junos-shaped configuration, and choose whether to enable
@@ -100,7 +101,7 @@ weaken, or redefine shared validity. A Consumer that adds Linux-specific
 options, such as a firewall-backend setting under `system`, describes those
 options in a derived schema rather than treating them as Original Junos.
 
-## Planned capabilities
+## Capabilities
 
 - Versioned C descriptor schemas for objects, maps, ordered named lists, and
   typed leaves.
@@ -201,9 +202,9 @@ and that a source address has string storage with shared CIDR validation. A
 Consumer records separately which valid parts of that configuration it
 supports.
 
-## Planned package identity
+## Package identity
 
-| Item | Planned value |
+| Item | Value |
 | --- | --- |
 | Repository/package | `libjuconf-c` |
 | Release version | `0.1.0`, following Semantic Versioning |
@@ -225,9 +226,9 @@ Consumers are expected to rebuild against the matching headers when changing
 `libjuconf-c` versions. Binary compatibility across library versions is not
 promised.
 
-## Requirements and build plan
+## Requirements
 
-The planned implementation requires:
+Building and testing require:
 
 - a C99 compiler;
 - CMake 3.16 or newer;
@@ -235,16 +236,111 @@ The planned implementation requires:
   or serialize JSON; and
 - `pkg-config` only when consuming the installed module through pkg-config.
 
-Installed declaration-only headers will not require `json-c` and will not
+Installed declaration-only headers do not require `json-c` and do not
 expose `json-c` types.
 
-Once implementation lands, the normal build will be:
+## Building and testing
+
+The default build produces the shared `libjuconf` library and can be built and
+tested directly from a source checkout without installing anything:
 
 ```sh
 cmake -S . -B build
 cmake --build build
-ctest --test-dir build --output-on-failure
+cmake -E chdir build ctest --output-on-failure
 ```
+
+Enable `JUCONF_BUILD_STATIC=ON` to produce `libjuconf.a` from the same object
+code. `JUCONF_BUILD_SHARED` defaults to `ON`; a static-only build can be made
+with:
+
+```sh
+cmake -S . -B build-static \
+  -DJUCONF_BUILD_SHARED=OFF \
+  -DJUCONF_BUILD_STATIC=ON
+cmake --build build-static
+cmake -E chdir build-static ctest --output-on-failure
+```
+
+Install the enabled libraries, public headers, CMake package files, and
+pkg-config module with:
+
+```sh
+cmake -S . -B build -DCMAKE_INSTALL_PREFIX=/path/to/prefix
+cmake --build build
+cmake --install build
+```
+
+## Consuming libjuconf-c
+
+### Complete header-only mode
+
+For a complete header-only build, define `JUCONF_IMPLEMENTATION` in exactly one
+translation unit before including the umbrella header:
+
+```c
+#define JUCONF_IMPLEMENTATION
+#include <juconf/juconf.h>
+```
+
+Add the source or installed `include` directory to the compiler's include
+path and link `json-c`. No `libjuconf` library or installation step is needed.
+
+### Selected header-only modules
+
+Selected modes include only the component headers they use. Define each
+implementation macro in exactly one translation unit and include the required
+dependency macros:
+
+| Mode | Implementation macros | Public header |
+| --- | --- | --- |
+| Structural tree | `result`, `schema`, `tree` | `<juconf/tree.h>` |
+| Core validation | structural plus `validate` | `<juconf/validate.h>` |
+| Editing | structural plus `edit`; no `validate` | `<juconf/edit.h>` |
+| Read-only Junos | core validation plus `junos`; no `edit` | `<juconf/junos.h>` |
+
+Each macro has the form `JUCONF_<MODULE>_IMPLEMENTATION`, for example
+`JUCONF_TREE_IMPLEMENTATION`. In selected mode, omit the umbrella header so an
+unused optional component's header is not required. Implementations that parse
+or serialize JSON still link `json-c`.
+
+### CMake package
+
+An external CMake project can import the installed package:
+
+```cmake
+find_package(juconf-c 0.1 CONFIG REQUIRED)
+target_link_libraries(my_app PRIVATE juconf::juconf)
+```
+
+When the static library was enabled at build and install time,
+`juconf::juconf_static` is available as well:
+
+```cmake
+target_link_libraries(my_app PRIVATE juconf::juconf_static)
+```
+
+A source checkout added as a CMake subdirectory exposes the same in-build
+targets without an install step:
+
+```cmake
+add_subdirectory(path/to/libjuconf-c)
+target_link_libraries(my_app PRIVATE juconf::juconf)
+```
+
+### pkg-config
+
+The installed `libjuconf-c` pkg-config module supplies compiler and linker
+flags for the shared library:
+
+```sh
+cc -std=c99 my_app.c $(pkg-config --cflags --libs libjuconf-c)
+```
+
+Use `pkg-config --static --cflags --libs libjuconf-c` when linking the static
+library. Set `PKG_CONFIG_PATH` to
+`<prefix>/<CMAKE_INSTALL_LIBDIR>/pkgconfig` when the install prefix is not in
+pkg-config's default search path.
 
 ## Documentation
 

@@ -1,0 +1,27 @@
+@PACKAGE_INIT@
+
+find_package(json-c CONFIG QUIET)
+if(NOT TARGET json-c::json-c)
+    find_path(
+        JUCONF_JSON_C_INCLUDE_DIR
+        NAMES json-c/json.h
+    )
+    find_library(
+        JUCONF_JSON_C_LIBRARY
+        NAMES json-c
+    )
+    if(JUCONF_JSON_C_INCLUDE_DIR AND JUCONF_JSON_C_LIBRARY)
+        add_library(json-c::json-c UNKNOWN IMPORTED)
+        set_target_properties(
+            json-c::json-c
+            PROPERTIES
+                IMPORTED_LOCATION "${JUCONF_JSON_C_LIBRARY}"
+                INTERFACE_INCLUDE_DIRECTORIES
+                    "${JUCONF_JSON_C_INCLUDE_DIR}"
+        )
+    endif()
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/juconf-c-targets.cmake")
+
+check_required_components(juconf-c)
