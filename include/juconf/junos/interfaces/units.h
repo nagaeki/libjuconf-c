@@ -100,7 +100,8 @@ static const juconf_node_desc juconf_junos_interfaces_interface_name_desc = {
     NULL
 };
 
-static const juconf_node_desc juconf_junos_interfaces_interface_children[] = {
+JUCONF_PUBLIC const juconf_node_desc
+    juconf_junos_interfaces_interface_children[] = {
     juconf_junos_interfaces_interface_name_desc,
     juconf_junos_interfaces_unit_list_desc
 };

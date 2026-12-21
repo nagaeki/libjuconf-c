@@ -38,6 +38,15 @@ canonical validation rules. It contains no Linux-specific options, such as a
 firewall backend.
 _Avoid_: vanilla Junos, extended Junos
 
+<a id="junos-extended-schema"></a>
+
+**Junos Extended Schema**:
+An optional, separately versioned derived **Configuration Schema** supplied by
+`libjuconf-c` that composes **Original Junos** with Linux-facing **Consumer
+Extensions**. It reuses Original Junos declarations, Domain Validators, and
+**Validation Sections**, and does not change Original Junos validity.
+_Avoid_: patched Junos, extended Junos
+
 <a id="junos-configuration-tree"></a>
 
 **Junos Configuration Tree**:

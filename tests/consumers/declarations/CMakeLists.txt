@@ -14,12 +14,18 @@ foreach(
     validate
     edit
     junos
+    junos-extended
     juconf
 )
+    string(
+        REPLACE "-" "_"
+        JUCONF_DECLARATION_SOURCE_HEADER
+        "${JUCONF_DECLARATION_HEADER}"
+    )
     add_library(
         "juconf_installed_declaration_${JUCONF_DECLARATION_HEADER}"
         OBJECT
-        "${JUCONF_DECLARATION_SOURCE_DIR}/${JUCONF_DECLARATION_HEADER}_declaration_compile.c"
+        "${JUCONF_DECLARATION_SOURCE_DIR}/${JUCONF_DECLARATION_SOURCE_HEADER}_declaration_compile.c"
     )
     target_include_directories(
         "juconf_installed_declaration_${JUCONF_DECLARATION_HEADER}"

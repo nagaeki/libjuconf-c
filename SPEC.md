@@ -29,7 +29,8 @@ The library has three public concerns:
   and configuration validation;
 - an optional edit module for controlled tree mutation and canonical JSON; and
 - an optional Junos layer that supplies reusable declarations and validation
-  rules for published Original Junos configuration.
+  rules for published Original Junos configuration, plus an optional, separately
+  versioned Junos Extended Schema derived from it.
 
 The core has no knowledge of Junos, firewalls, routing, translation targets,
 shell commands, edit history, persistence, or host state. The Junos layer
@@ -83,7 +84,8 @@ external effects, and domain-specific extensions remain Consumer-owned.
   style.
 - Allow standalone builds containing only the selected modules and the modules
   they depend on, without forcing the optional edit module, the optional Junos
-  layer, or every core module into a Consumer.
+  layer, the optional Junos Extended Schema, or every core module into a
+  Consumer.
 - Make behavior reproducible by a future implementation in another language
   without changing the semantic contract.
 
@@ -117,7 +119,7 @@ name `juconf`:
 - umbrella header: `<juconf/juconf.h>`;
 - component headers: `<juconf/result.h>`, `<juconf/schema.h>`,
   `<juconf/tree.h>`, `<juconf/validate.h>`, optional `<juconf/edit.h>`, and
-  optional `<juconf/junos.h>`;
+  optional `<juconf/junos.h>` and `<juconf/junos-extended.h>`;
 - shared library: `libjuconf` with SOVERSION `1`;
 - optional static library: `libjuconf.a`;
 - linker flag: `-ljuconf`;
@@ -295,6 +297,7 @@ submodule without including the umbrella header.
 | `<juconf/validate.h>` | Completeness and configuration validation, tree and JSON entries, Validation Sections, and Domain Validator contracts | `result`, `schema`, `tree` |
 | `<juconf/edit.h>` | Optional transactional mutation, copying, and canonical JSON serialization | `result`, `schema`, `tree` |
 | `<juconf/junos.h>` | Optional Original Junos declarations, reusable Domain Validators, and Validation Section definitions | `result`, `schema`, `tree`, `validate` |
+| `<juconf/junos-extended.h>` | Optional Linux-facing Junos Extended Schema composed from Original Junos fragments | `result`, `schema`, `tree`, `validate`, `junos` |
 | `<juconf/juconf.h>` | Umbrella include for the complete public API | All component headers |
 
 Dependencies are one-way. Modules communicate only through APIs declared in
@@ -315,6 +318,8 @@ The dependency direction encodes the design boundaries:
 - `edit` enforces structural invariants and does not depend on `validate`.
 - `junos` supplies shared schemas and rules through the core validation
   contracts and never depends on `edit`.
+- `junos-extended` composes Original Junos through its public fragments and
+  never changes the Original Junos schema.
 - Optional modules never become dependencies of the modules beneath them.
 
 The read-only core is `result`, `schema`, `tree`, and `validate`. A Consumer
@@ -330,6 +335,7 @@ Junos Consumer uses the core and Junos layer without exposing `edit`.
 - `JUCONF_VALIDATE_IMPLEMENTATION`
 - `JUCONF_EDIT_IMPLEMENTATION`
 - `JUCONF_JUNOS_IMPLEMENTATION`
+- `JUCONF_JUNOS_EXTENDED_IMPLEMENTATION`
 - `JUCONF_IMPLEMENTATION`
 
 Each implementation macro may be defined in exactly one translation unit.
@@ -342,7 +348,9 @@ dependencies. For example:
   `validate`;
 - read-only Junos validation enables `result`, `schema`, `tree`, `validate`,
   and `junos`, without `edit`; and
-- `JUCONF_IMPLEMENTATION` enables all six modules.
+- extended Junos validation adds `junos-extended` to the read-only Junos
+  selection; and
+- `JUCONF_IMPLEMENTATION` enables all seven modules.
 
 The compiled library is the normal packaged build. Standalone builds may emit
 only the requested modules and the modules they depend on, as documented above.
@@ -674,6 +682,16 @@ needed. It may add validators for those extensions but may not weaken or
 replace shared validity. Whether the Consumer supports a valid Original Junos
 statement or a valid extension is declared separately as Consumer Support.
 
+The optional Junos Extended Schema in `<juconf/junos-extended.h>` is a derived
+Configuration Schema using those same source-composition rules. It adds
+`/system/firewall-backend` and
+`/interfaces/interface[]/bind-mac-address`, gives itself a separate schema
+identifier and Configuration Schema Version, and reuses the Original Junos
+Validation Sections. Interface names remain configuration data, so one
+schema-independent `bind-mac-address` leaf applies to every interface item;
+the Consumer uses that binding to identify a live Linux device without
+changing Original Junos validity.
+
 The Junos Layer does not own:
 
 - Consumer capability declarations or choices about which valid
@@ -977,6 +995,8 @@ Implementation tests will use public interfaces only.
   requiredness, limits, and references consistently for every Consumer.
 - Verify that a Consumer composes extensions at source level without changing
   Original Junos validity.
+- Verify that the optional Junos Extended Schema keeps Linux-facing fields out
+  of Original Junos and reuses Original Junos rules and Validation Sections.
 - Verify that Consumer Support is reported separately from validity.
 - Verify that the core can be built and used without enabling the Junos layer.
 - Verify that Junos declarations and rules do not perform firewall routing,
@@ -997,6 +1017,8 @@ Implementation tests will use public interfaces only.
   `<juconf/junos.h>`.
 - Exercise a read-only Junos Consumer that does not reference
   `<juconf/edit.h>`.
+- Exercise an extended Junos Consumer that includes both Original Junos and
+  `junos-extended` without enabling `edit`.
 - Exercise an editing build that does not enable validation.
 
 ## Deferred Decisions
@@ -1033,5 +1055,6 @@ Implementation tests will use public interfaces only.
   [ADR-0006](docs/adr/0006-validate-one-configuration-through-tree-or-json-entry.md),
   [ADR-0007](docs/adr/0007-version-structure-separately-from-validation-rules.md),
   [ADR-0008](docs/adr/0008-separate-structural-tree-operations-from-validation.md),
+  [ADR-0009](docs/adr/0009-validate-configuration-by-section.md),
   and
-  [ADR-0009](docs/adr/0009-validate-configuration-by-section.md).
+  [ADR-0010](docs/adr/0010-keep-extended-junos-above-original.md).

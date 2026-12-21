@@ -180,12 +180,18 @@ if(BUILD_TESTING)
         validate
         edit
         junos
+        junos-extended
         juconf
     )
+        string(
+            REPLACE "-" "_"
+            JUCONF_DECLARATION_SOURCE_HEADER
+            "${JUCONF_DECLARATION_HEADER}"
+        )
         add_library(
             "juconf_declaration_${JUCONF_DECLARATION_HEADER}_compile"
             OBJECT
-            "tests/${JUCONF_DECLARATION_HEADER}_declaration_compile.c"
+            "tests/${JUCONF_DECLARATION_SOURCE_HEADER}_declaration_compile.c"
         )
         target_include_directories(
             "juconf_declaration_${JUCONF_DECLARATION_HEADER}_compile"
@@ -264,6 +270,72 @@ if(BUILD_TESTING)
     add_test(
         NAME juconf_junos_selected_translation_unit_tests
         COMMAND juconf_junos_selected_translation_unit_tests
+    )
+
+    add_executable(
+        juconf_junos_extended_tests
+        tests/test_junos_extended.c
+    )
+    target_link_libraries(
+        juconf_junos_extended_tests
+        PRIVATE ${JUCONF_TEST_TARGET}
+    )
+    juconf_enable_warnings(juconf_junos_extended_tests)
+    add_test(
+        NAME juconf_junos_extended_tests
+        COMMAND juconf_junos_extended_tests
+    )
+
+    add_executable(
+        juconf_junos_extended_selected_header_only_tests
+        tests/test_junos_extended.c
+    )
+    target_include_directories(
+        juconf_junos_extended_selected_header_only_tests
+        PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    )
+    target_compile_definitions(
+        juconf_junos_extended_selected_header_only_tests
+        PRIVATE
+            JUCONF_RESULT_IMPLEMENTATION
+            JUCONF_SCHEMA_IMPLEMENTATION
+            JUCONF_TREE_IMPLEMENTATION
+            JUCONF_VALIDATE_IMPLEMENTATION
+            JUCONF_JUNOS_IMPLEMENTATION
+            JUCONF_JUNOS_EXTENDED_IMPLEMENTATION
+    )
+    juconf_link_json_c(juconf_junos_extended_selected_header_only_tests)
+    juconf_enable_warnings(
+        juconf_junos_extended_selected_header_only_tests
+    )
+    add_test(
+        NAME juconf_junos_extended_selected_header_only_tests
+        COMMAND juconf_junos_extended_selected_header_only_tests
+    )
+
+    add_executable(
+        juconf_junos_extended_selected_translation_unit_tests
+        tests/test_junos_extended.c
+        tests/tree_translation_unit.c
+        tests/validate_translation_unit.c
+        tests/junos_translation_unit.c
+        tests/junos_extended_translation_unit.c
+    )
+    target_include_directories(
+        juconf_junos_extended_selected_translation_unit_tests
+        PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    )
+    juconf_link_json_c(
+        juconf_junos_extended_selected_translation_unit_tests
+    )
+    juconf_enable_warnings(
+        juconf_junos_extended_selected_translation_unit_tests
+    )
+    add_test(
+        NAME juconf_junos_extended_selected_translation_unit_tests
+        COMMAND juconf_junos_extended_selected_translation_unit_tests
     )
 
     add_executable(

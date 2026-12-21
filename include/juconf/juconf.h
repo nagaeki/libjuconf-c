@@ -7,5 +7,6 @@
 #include <juconf/validate.h>
 #include <juconf/edit.h>
 #include <juconf/junos.h>
+#include <juconf/junos-extended.h>
 
 #endif

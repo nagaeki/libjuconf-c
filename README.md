@@ -10,7 +10,8 @@ The library separates three concerns:
 
 - a **domain-neutral core** for configuration structure and validation;
 - an optional **Junos layer** for canonical validity of published
-  [Original Junos](GLOSSARY.md#original-junos) configuration; and
+  [Original Junos](GLOSSARY.md#original-junos) configuration and an optional
+  derived [Junos Extended Schema](GLOSSARY.md#junos-extended-schema); and
 - an optional **edit module** for structurally checked mutation and canonical
   JSON serialization.
 
@@ -28,9 +29,9 @@ The public contract and architecture are defined in [`SPEC.md`](SPEC.md),
 [`GLOSSARY.md`](GLOSSARY.md), and [`docs/adr/`](docs/adr/).
 
 Applications can use the domain-neutral core by itself, add the Junos layer
-when they work with Junos-shaped configuration, and choose whether to enable
-the edit module. Standalone header-only builds can include only the needed
-modules and their dependencies.
+when they work with Junos-shaped configuration, opt in to the Linux-facing
+extended schema, and choose whether to enable the edit module. Standalone
+header-only builds can include only the needed modules and their dependencies.
 
 ## Design principles
 
@@ -101,6 +102,12 @@ weaken, or redefine shared validity. A Consumer that adds Linux-specific
 options, such as a firewall-backend setting under `system`, describes those
 options in a derived schema rather than treating them as Original Junos.
 
+The optional `<juconf/junos-extended.h>` module is one such derived schema. It
+uses the same public fragments available to any Consumer to add
+`/system/firewall-backend` and
+`/interfaces/interface[]/bind-mac-address`. Original Junos does not depend on
+it and continues to reject both fields.
+
 ## Capabilities
 
 - Versioned C descriptor schemas for objects, maps, ordered named lists, and
@@ -121,6 +128,8 @@ options in a derived schema rather than treating them as Original Junos.
   validation rules.
 - An optional Junos layer supplying reusable Original Junos structural
   declarations, shared validation rules, and Validation Sections.
+- An optional Junos Extended Schema that keeps Linux-facing fields separate
+  from Original Junos while reusing the same tree and validation contracts.
 - Source-level composition of Consumer Extensions without changing Original
   Junos validity.
 - Installed shared and optional static libraries plus standalone header-only
@@ -202,6 +211,13 @@ and that a source address has string storage with shared CIDR validation. A
 Consumer records separately which valid parts of that configuration it
 supports.
 
+The optional Junos Extended Schema uses the same tree and adds
+`/system/firewall-backend` and
+`/interfaces/interface[]/bind-mac-address`. Interface names remain the
+ordered-list identity. A Linux-facing Consumer can inspect each interface
+item's configured name and MAC binding, then locate the corresponding live
+device separately from validation.
+
 ## Package identity
 
 | Item | Value |
@@ -210,7 +226,7 @@ supports.
 | Release version | `0.1.0`, following Semantic Versioning |
 | Public ABI version | `1` |
 | Public symbol prefix | `juconf_` |
-| Public headers | `<juconf/result.h>`, `<juconf/schema.h>`, `<juconf/tree.h>`, `<juconf/validate.h>`, optional `<juconf/edit.h>` and `<juconf/junos.h>` |
+| Public headers | `<juconf/result.h>`, `<juconf/schema.h>`, `<juconf/tree.h>`, `<juconf/validate.h>`, optional `<juconf/edit.h>`, `<juconf/junos.h>`, and `<juconf/junos-extended.h>` |
 | Umbrella header | `<juconf/juconf.h>` |
 | Shared library | `libjuconf` with SOVERSION `1` |
 | Optional static library | `libjuconf.a` |
@@ -221,6 +237,8 @@ supports.
 The `result`, `schema`, `tree`, and `validate` modules form the read-only
 dependency core. `edit` is optional and independent of validation. `junos` is
 optional, depends on the validation core, and never depends on `edit`.
+`junos-extended` is optional, depends on `junos`, and never changes or hides
+the Original Junos schema.
 
 Consumers are expected to rebuild against the matching headers when changing
 `libjuconf-c` versions. Binary compatibility across library versions is not
@@ -298,6 +316,7 @@ dependency macros:
 | Core validation | structural plus `validate` | `<juconf/validate.h>` |
 | Editing | structural plus `edit`; no `validate` | `<juconf/edit.h>` |
 | Read-only Junos | core validation plus `junos`; no `edit` | `<juconf/junos.h>` |
+| Extended Junos | core validation plus `junos` and `junos-extended`; no `edit` | `<juconf/junos-extended.h>` |
 
 Each macro has the form `JUCONF_<MODULE>_IMPLEMENTATION`, for example
 `JUCONF_TREE_IMPLEMENTATION`. In selected mode, omit the umbrella header so an

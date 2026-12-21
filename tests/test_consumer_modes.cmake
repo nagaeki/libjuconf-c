@@ -235,10 +235,17 @@ function(stage_closure_headers closure)
             DESTINATION "${closure_header_dir}"
         )
     endforeach()
-    if("junos" IN_LIST ARGN)
+    if("junos" IN_LIST ARGN OR "junos-extended" IN_LIST ARGN)
         file(
             COPY
             "${TEST_SOURCE_DIR}/include/juconf/junos"
+            DESTINATION "${closure_header_dir}"
+        )
+    endif()
+    if("junos-extended" IN_LIST ARGN)
+        file(
+            COPY
+            "${TEST_SOURCE_DIR}/include/juconf/junos-extended"
             DESTINATION "${closure_header_dir}"
         )
     endif()
@@ -247,6 +254,15 @@ stage_closure_headers(structural result schema tree)
 stage_closure_headers(validate result schema tree validate)
 stage_closure_headers(edit result schema tree edit)
 stage_closure_headers(junos result schema tree validate junos)
+stage_closure_headers(
+    junos-extended
+    result
+    schema
+    tree
+    validate
+    junos
+    junos-extended
+)
 
 set(closure_build_dir "${TEST_WORK_DIR}/closure-consumers-build")
 run_checked(

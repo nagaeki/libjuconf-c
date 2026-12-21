@@ -57,6 +57,7 @@ juconf_result_destroy(juconf_result *result);
     defined(JUCONF_VALIDATE_IMPLEMENTATION) || \
     defined(JUCONF_EDIT_IMPLEMENTATION) || \
     defined(JUCONF_JUNOS_IMPLEMENTATION) || \
+    defined(JUCONF_JUNOS_EXTENDED_IMPLEMENTATION) || \
     defined(JUCONF_IMPLEMENTATION)
 
 JUCONF_INTERNAL juconf_result *
