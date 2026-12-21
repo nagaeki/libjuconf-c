@@ -376,6 +376,64 @@ to a derived Configuration Schema with its own Configuration Schema Version.
 Adding or changing Consumer-supplied validation rules without changing shape
 keeps that structural version and changes the Consumer's Validator Version.
 
+### Static node fragments
+
+An object child list can include another static node array with
+`JUCONF_CHILDREN_FRAGMENT(children, child_count)`. That initializer creates a
+`JUCONF_NODE_FRAGMENT` entry in the child list. Fragments are expanded at the
+position where they appear and never become Configuration Tree nodes.
+
+This lets a derived object reuse unchanged descendants without copying their
+declarations or modifying the shared array:
+
+```c
+static const juconf_node_desc derived_system_children[] = {
+    JUCONF_CHILDREN_FRAGMENT(
+        base_system_desc.children, base_system_desc.child_count),
+    JUCONF_CHILDREN_FRAGMENT(
+        extension_children,
+        sizeof(extension_children) / sizeof(extension_children[0]))
+};
+```
+
+Fragments may be nested, and each included node keeps its original declaration
+pointer, validation declarations, and identity. Schema validation checks
+cycles and duplicate names across all expanded children. Tree decoding,
+lookup, editable-tree ordering, completeness validation, and semantic
+validation all follow the expanded source order.
+
+Replacing a branch uses a new node declaration that references the unchanged
+descendants and validators it retains. The original node and schema remain
+unchanged.
+
+### Validator fragments
+
+A reusable validator array can be wrapped as a
+`juconf_validator_fragment_desc` with `JUCONF_VALIDATORS_FRAGMENT()`. Another
+validator array includes it with `JUCONF_VALIDATORS_INCLUDE()` before its own
+callbacks:
+
+```c
+static const juconf_validator_fragment_desc base_validators =
+    JUCONF_VALIDATORS_FRAGMENT(
+        shared_validators,
+        sizeof(shared_validators) / sizeof(shared_validators[0]));
+
+static const juconf_validator_desc derived_validators[] = {
+    JUCONF_VALIDATORS_INCLUDE(base_validators),
+    {
+        JUCONF_ABI_VERSION,
+        consumer_validator,
+        consumer_context
+    }
+};
+```
+
+The included validators run first and in their declared order, followed by the
+consumer's validators. Validation still stops at the first failure. A derived
+validator declaration that omits the include explicitly replaces the list;
+composition never silently drops or reorders shared validators.
+
 ## Schema Model
 
 ### Node Forms
@@ -946,8 +1004,9 @@ Implementation tests will use public interfaces only.
 - Exact lower-level function signatures, descriptor field layouts, and
   convenience APIs. Module responsibilities, dependency direction, version
   ownership, and semantic rules are fixed here.
-- Exact C macros or helper types used for source-level schema composition;
-  composition must remain static and explicit.
+- Additional convenience forms for source-level schema composition beyond
+  `JUCONF_CHILDREN_FRAGMENT()`, `JUCONF_VALIDATORS_FRAGMENT()`, and
+  `JUCONF_VALIDATORS_INCLUDE()`.
 - Whether canonical JSON serialization is part of the first implementation of
   the edit module or a separately activated sub-module.
 - Per-component binary libraries or selective linking beyond standalone

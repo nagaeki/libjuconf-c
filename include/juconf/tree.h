@@ -724,22 +724,13 @@ juconf_tree_node_attach(
     juconf_tree_node **position = &parent->children;
 
     if (parent->schema->kind == JUCONF_NODE_OBJECT) {
-        size_t child_index = parent->schema->child_count;
-        for (size_t i = 0; i < parent->schema->child_count; ++i) {
-            if (&parent->schema->children[i] == child->schema) {
-                child_index = i;
-                break;
-            }
-        }
+        size_t child_index = juconf_schema_internal_child_position(
+            parent->schema, child->schema);
+
         while (*position != NULL) {
-            size_t position_index = parent->schema->child_count;
-            for (size_t i = 0; i < parent->schema->child_count; ++i) {
-                if (&parent->schema->children[i] ==
-                    (*position)->schema) {
-                    position_index = i;
-                    break;
-                }
-            }
+            size_t position_index = juconf_schema_internal_child_position(
+                parent->schema, (*position)->schema);
+
             if (position_index > child_index) {
                 break;
             }
@@ -986,6 +977,8 @@ juconf_tree_restore_object(
     const juconf_json_number_bindings *numbers,
     juconf_result **result)
 {
+    size_t child_count;
+
     if (object == NULL || !json_object_is_type(object, json_type_object)) {
         return juconf_tree_decode_error(
             JUCONF_STATUS_INVALID_VALUE,
@@ -997,7 +990,8 @@ juconf_tree_restore_object(
     json_object_object_foreach(object, key, child) {
         const juconf_node_desc *child_schema;
         (void)child;
-        child_schema = juconf_schema_child_named(node->schema, key);
+        child_schema = juconf_schema_internal_child_named(
+            node->schema, key);
         if (child_schema == NULL) {
             if (!juconf_path_builder_push(builder, key)) {
                 return juconf_tree_decode_error(
@@ -1016,8 +1010,12 @@ juconf_tree_restore_object(
         }
     }
 
-    for (size_t i = 0; i < node->schema->child_count; ++i) {
-        const juconf_node_desc *child_schema = &node->schema->children[i];
+    child_count = 0;
+    (void)juconf_schema_internal_expanded_child_count(
+        node->schema, &child_count);
+    for (size_t i = 0; i < child_count; ++i) {
+        const juconf_node_desc *child_schema =
+            juconf_schema_internal_child_at(node->schema, i);
         json_object *child_object = NULL;
         juconf_tree_node *child_node;
 
@@ -1741,7 +1739,7 @@ juconf_json_scan_object(
 
         if (decoded_length != 0 && context->schema != NULL) {
             if (context->schema->kind == JUCONF_NODE_OBJECT) {
-                child_schema = juconf_schema_child_named(
+                child_schema = juconf_schema_internal_child_named(
                     context->schema, decoded);
             } else if (context->schema->kind == JUCONF_NODE_MAP) {
                 child_schema = context->schema->dynamic_child;
@@ -2235,7 +2233,7 @@ juconf_tree_resolve_node(
     node = tree->root;
     for (size_t i = 0; i < path->segment_count; ++i) {
         if (node->schema->kind == JUCONF_NODE_OBJECT) {
-            if (juconf_schema_child_named(
+            if (juconf_schema_internal_child_named(
                     node->schema, path->segments[i]) == NULL) {
                 return NULL;
             }
@@ -2611,7 +2609,8 @@ juconf_tree_internal_resolve_or_create(
 
         if (kind == JUCONF_NODE_OBJECT) {
             const juconf_node_desc *schema =
-                juconf_schema_child_named(node->schema, segment);
+                juconf_schema_internal_child_named(
+                    node->schema, segment);
 
             if (schema == NULL) {
                 juconf_tree_internal_error(
@@ -2675,7 +2674,7 @@ juconf_tree_internal_resolve_or_create(
             child = juconf_tree_node_child(node, segment);
             if (child == NULL) {
                 const juconf_node_desc *identity_schema =
-                    juconf_schema_child_named(
+                    juconf_schema_internal_child_named(
                         node->schema->list_item,
                         node->schema->identity_leaf);
                 juconf_tree_node *identity;
@@ -2809,7 +2808,7 @@ juconf_tree_internal_append_list_item(
     juconf_tree_node *item;
     juconf_tree_node *identity_node;
 
-    identity_schema = juconf_schema_child_named(
+    identity_schema = juconf_schema_internal_child_named(
         list->schema->list_item, list->schema->identity_leaf);
     item = juconf_tree_internal_list_item_new(
         list->schema->list_item, identity, identity_length);

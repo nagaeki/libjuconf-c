@@ -65,6 +65,14 @@ A named configuration model assembled at source level from a Structural Schema
 and Validation Declarations.
 _Avoid_: JSON schema, grammar, config definition
 
+**Schema Fragment**:
+A reusable static declaration included directly by one or more **Configuration
+Schemas**. A children fragment contributes ordered descendant nodes to an
+**Object**; a validator fragment contributes ordered **Domain Validators** to
+a node declaration. Including a fragment keeps the shared declaration
+unchanged and is not runtime schema inheritance.
+_Avoid_: schema overlay, inherited schema
+
 <a id="structural-schema"></a>
 
 **Structural Schema**:

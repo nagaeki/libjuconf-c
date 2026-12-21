@@ -66,6 +66,32 @@ typedef struct juconf_validator_desc {
     const void *context;
 } juconf_validator_desc;
 
+/*
+ * A validator fragment is a reusable static validator array. Including a
+ * fragment in another validator array preserves the fragment's validators
+ * and their order. Omitting the include is an explicit replacement of the
+ * base validator list.
+ */
+typedef struct juconf_validator_fragment_desc {
+    uint32_t abi_version;
+    const juconf_validator_desc *validators;
+    size_t validator_count;
+} juconf_validator_fragment_desc;
+
+#define JUCONF_VALIDATORS_FRAGMENT(validators_, count_)                    \
+    {                                                                     \
+        .abi_version = JUCONF_ABI_VERSION,                                \
+        .validators = (validators_),                                      \
+        .validator_count = (count_)                                       \
+    }
+
+#define JUCONF_VALIDATORS_INCLUDE(fragment_)                               \
+    {                                                                     \
+        .abi_version = JUCONF_ABI_VERSION,                                \
+        .callback = juconf_validator_include,                             \
+        .context = &(fragment_)                                           \
+    }
+
 struct juconf_node_validation_desc {
     uint32_t abi_version;
     bool required;
@@ -106,6 +132,16 @@ JUCONF_PUBLIC juconf_result *
 juconf_validation_failure(
     const char *message,
     const juconf_path *path);
+
+/*
+ * This callback is used by JUCONF_VALIDATORS_INCLUDE() to run a reusable
+ * validator fragment. Callers do not need to invoke it directly.
+ */
+JUCONF_PUBLIC juconf_result *
+juconf_validator_include(
+    const juconf_tree *tree,
+    const juconf_path *path,
+    const void *context);
 
 #if defined(JUCONF_VALIDATE_IMPLEMENTATION) || \
     defined(JUCONF_IMPLEMENTATION)
@@ -184,6 +220,98 @@ juconf_validate_constraint_matches_node(
         return node->kind == JUCONF_NODE_MAP;
     }
     return false;
+}
+
+static juconf_result *
+juconf_validate_validator_declarations(
+    const juconf_validator_desc *validators,
+    size_t validator_count,
+    const juconf_validator_fragment_desc *const *ancestors,
+    size_t ancestor_count)
+{
+    for (size_t i = 0; i < validator_count; ++i) {
+        const juconf_validator_desc *validator = &validators[i];
+
+        if (validator->abi_version != JUCONF_ABI_VERSION) {
+            return juconf_validate_failure(
+                JUCONF_STATUS_INVALID_SCHEMA,
+                "validator descriptor ABI version is unsupported",
+                NULL);
+        }
+        if (validator->callback == NULL) {
+            return juconf_validate_failure(
+                JUCONF_STATUS_INVALID_SCHEMA,
+                "validator callback is missing",
+                NULL);
+        }
+        if (validator->callback == juconf_validator_include) {
+            const juconf_validator_fragment_desc *fragment =
+                (const juconf_validator_fragment_desc *)
+                    validator->context;
+            const juconf_validator_fragment_desc **next_ancestors;
+            juconf_result *failure;
+
+            if (fragment == NULL) {
+                return juconf_validate_failure(
+                    JUCONF_STATUS_INVALID_SCHEMA,
+                    "validator fragment is missing",
+                    NULL);
+            }
+            for (size_t j = 0; j < ancestor_count; ++j) {
+                if (ancestors[j] == fragment) {
+                    return juconf_validate_failure(
+                        JUCONF_STATUS_INVALID_SCHEMA,
+                        "validator fragment graph is cyclic",
+                        NULL);
+                }
+            }
+            if (fragment->abi_version != JUCONF_ABI_VERSION) {
+                return juconf_validate_failure(
+                    JUCONF_STATUS_INVALID_SCHEMA,
+                    "validator fragment ABI version is unsupported",
+                    NULL);
+            }
+            if ((fragment->validator_count == 0) !=
+                (fragment->validators == NULL)) {
+                return juconf_validate_failure(
+                    JUCONF_STATUS_INVALID_SCHEMA,
+                    "validator fragment fields are inconsistent",
+                    NULL);
+            }
+            if (fragment->validator_count == 0) {
+                continue;
+            }
+            if (ancestor_count >=
+                (size_t)-1 / sizeof(*next_ancestors)) {
+                return juconf_validate_failure(
+                    JUCONF_STATUS_INTERNAL_ERROR,
+                    "out of memory",
+                    NULL);
+            }
+            next_ancestors = malloc(
+                (ancestor_count + 1) * sizeof(*next_ancestors));
+            if (next_ancestors == NULL) {
+                return juconf_validate_failure(
+                    JUCONF_STATUS_INTERNAL_ERROR,
+                    "out of memory",
+                    NULL);
+            }
+            for (size_t j = 0; j < ancestor_count; ++j) {
+                next_ancestors[j] = ancestors[j];
+            }
+            next_ancestors[ancestor_count] = fragment;
+            failure = juconf_validate_validator_declarations(
+                fragment->validators,
+                fragment->validator_count,
+                next_ancestors,
+                ancestor_count + 1);
+            free(next_ancestors);
+            if (failure != NULL) {
+                return failure;
+            }
+        }
+    }
+    return NULL;
 }
 
 static juconf_result *
@@ -398,24 +526,11 @@ juconf_validate_validation_declaration(
             "validation constraints declare an empty range",
             NULL);
     }
-    for (size_t i = 0; i < validation->validator_count; ++i) {
-        const juconf_validator_desc *validator =
-            &validation->validators[i];
-
-        if (validator->abi_version != JUCONF_ABI_VERSION) {
-            return juconf_validate_failure(
-                JUCONF_STATUS_INVALID_SCHEMA,
-                "validator descriptor ABI version is unsupported",
-                NULL);
-        }
-        if (validator->callback == NULL) {
-            return juconf_validate_failure(
-                JUCONF_STATUS_INVALID_SCHEMA,
-                "validator callback is missing",
-                NULL);
-        }
-    }
-    return NULL;
+    return juconf_validate_validator_declarations(
+        validation->validators,
+        validation->validator_count,
+        NULL,
+        0);
 }
 
 static juconf_result *
@@ -431,6 +546,21 @@ juconf_validate_node_declarations(const juconf_node_desc *node)
         }
     }
     if (node->kind == JUCONF_NODE_OBJECT) {
+        size_t child_count = 0;
+
+        (void)juconf_schema_internal_expanded_child_count(
+            node, &child_count);
+        for (size_t i = 0; i < child_count; ++i) {
+            const juconf_node_desc *child =
+                juconf_schema_internal_child_at(node, i);
+
+            failure = juconf_validate_node_declarations(
+                child);
+            if (failure != NULL) {
+                return failure;
+            }
+        }
+    } else if (node->kind == JUCONF_NODE_FRAGMENT) {
         for (size_t i = 0; i < node->child_count; ++i) {
             failure = juconf_validate_node_declarations(
                 &node->children[i]);
@@ -458,8 +588,13 @@ juconf_validate_completeness_node(
         return NULL;
     }
     if (node->kind == JUCONF_NODE_OBJECT) {
-        for (size_t i = 0; i < node->child_count; ++i) {
-            const juconf_node_desc *child = &node->children[i];
+        size_t child_count = 0;
+
+        (void)juconf_schema_internal_expanded_child_count(
+            node, &child_count);
+        for (size_t i = 0; i < child_count; ++i) {
+            const juconf_node_desc *child =
+                juconf_schema_internal_child_at(node, i);
             juconf_path *child_path =
                 juconf_validate_child_path(path, child->name);
             juconf_result *failure = NULL;
@@ -709,19 +844,14 @@ juconf_validate_constraints(
 }
 
 static juconf_result *
-juconf_validate_callbacks(
+juconf_validate_callback_list(
     const juconf_tree *tree,
     const juconf_path *path,
-    const juconf_node_desc *node)
+    const juconf_validator_desc *validators,
+    size_t validator_count)
 {
-    const juconf_node_validation_desc *validation = node->validation;
-
-    if (validation == NULL) {
-        return NULL;
-    }
-    for (size_t i = 0; i < validation->validator_count; ++i) {
-        const juconf_validator_desc *validator =
-            &validation->validators[i];
+    for (size_t i = 0; i < validator_count; ++i) {
+        const juconf_validator_desc *validator = &validators[i];
         juconf_result *callback_result;
         const char *message;
         const char *callback_path;
@@ -763,6 +893,48 @@ juconf_validate_callbacks(
     return NULL;
 }
 
+juconf_result *
+juconf_validator_include(
+    const juconf_tree *tree,
+    const juconf_path *path,
+    const void *context)
+{
+    const juconf_validator_fragment_desc *fragment = context;
+
+    if (fragment == NULL ||
+        fragment->abi_version != JUCONF_ABI_VERSION ||
+        (fragment->validator_count == 0) !=
+            (fragment->validators == NULL)) {
+        return juconf_validate_failure(
+            JUCONF_STATUS_INVALID_SCHEMA,
+            "validator fragment is invalid",
+            path);
+    }
+    return juconf_validate_callback_list(
+        tree,
+        path,
+        fragment->validators,
+        fragment->validator_count);
+}
+
+static juconf_result *
+juconf_validate_callbacks(
+    const juconf_tree *tree,
+    const juconf_path *path,
+    const juconf_node_desc *node)
+{
+    const juconf_node_validation_desc *validation = node->validation;
+
+    if (validation == NULL) {
+        return NULL;
+    }
+    return juconf_validate_callback_list(
+        tree,
+        path,
+        validation->validators,
+        validation->validator_count);
+}
+
 static juconf_result *
 juconf_validate_semantics_node(
     const juconf_tree *tree,
@@ -779,8 +951,13 @@ juconf_validate_semantics_node(
         return juconf_validate_callbacks(tree, path, node);
     }
     if (node->kind == JUCONF_NODE_OBJECT) {
-        for (size_t i = 0; i < node->child_count; ++i) {
-            const juconf_node_desc *child = &node->children[i];
+        size_t child_count = 0;
+
+        (void)juconf_schema_internal_expanded_child_count(
+            node, &child_count);
+        for (size_t i = 0; i < child_count; ++i) {
+            const juconf_node_desc *child =
+                juconf_schema_internal_child_at(node, i);
             juconf_path *child_path =
                 juconf_validate_child_path(path, child->name);
 

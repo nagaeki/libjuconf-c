@@ -148,6 +148,101 @@ if(BUILD_TESTING)
     add_test(NAME juconf_validate_tests COMMAND juconf_validate_tests)
 
     add_executable(
+        juconf_schema_composition_tests
+        tests/test_schema_composition.c
+    )
+    target_link_libraries(
+        juconf_schema_composition_tests
+        PRIVATE
+            juconf::juconf
+    )
+    juconf_enable_warnings(juconf_schema_composition_tests)
+    add_test(
+        NAME juconf_schema_composition_tests
+        COMMAND juconf_schema_composition_tests
+    )
+
+    add_executable(
+        juconf_schema_composition_selected_header_only_tests
+        tests/test_schema_composition.c
+    )
+    target_include_directories(
+        juconf_schema_composition_selected_header_only_tests
+        PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    )
+    target_compile_definitions(
+        juconf_schema_composition_selected_header_only_tests
+        PRIVATE
+            JUCONF_RESULT_IMPLEMENTATION
+            JUCONF_SCHEMA_IMPLEMENTATION
+            JUCONF_TREE_IMPLEMENTATION
+            JUCONF_VALIDATE_IMPLEMENTATION
+    )
+    if(TARGET json-c::json-c)
+        target_link_libraries(
+            juconf_schema_composition_selected_header_only_tests
+            PRIVATE
+                json-c::json-c
+        )
+    else()
+        target_include_directories(
+            juconf_schema_composition_selected_header_only_tests
+            PRIVATE
+                "${JUCONF_JSON_C_INCLUDE_DIR}"
+        )
+        target_link_libraries(
+            juconf_schema_composition_selected_header_only_tests
+            PRIVATE
+                "${JUCONF_JSON_C_LIBRARY}"
+        )
+    endif()
+    juconf_enable_warnings(
+        juconf_schema_composition_selected_header_only_tests
+    )
+    add_test(
+        NAME juconf_schema_composition_selected_header_only_tests
+        COMMAND juconf_schema_composition_selected_header_only_tests
+    )
+
+    add_executable(
+        juconf_schema_composition_selected_translation_unit_tests
+        tests/test_schema_composition.c
+        tests/tree_translation_unit.c
+        tests/validate_translation_unit.c
+    )
+    target_include_directories(
+        juconf_schema_composition_selected_translation_unit_tests
+        PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    )
+    if(TARGET json-c::json-c)
+        target_link_libraries(
+            juconf_schema_composition_selected_translation_unit_tests
+            PRIVATE
+                json-c::json-c
+        )
+    else()
+        target_include_directories(
+            juconf_schema_composition_selected_translation_unit_tests
+            PRIVATE
+                "${JUCONF_JSON_C_INCLUDE_DIR}"
+        )
+        target_link_libraries(
+            juconf_schema_composition_selected_translation_unit_tests
+            PRIVATE
+                "${JUCONF_JSON_C_LIBRARY}"
+        )
+    endif()
+    juconf_enable_warnings(
+        juconf_schema_composition_selected_translation_unit_tests
+    )
+    add_test(
+        NAME juconf_schema_composition_selected_translation_unit_tests
+        COMMAND juconf_schema_composition_selected_translation_unit_tests
+    )
+
+    add_executable(
         juconf_validate_selected_header_only_tests
         tests/test_validate_tree.c
     )
