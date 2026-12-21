@@ -2124,6 +2124,14 @@ test_whole_validation_uses_section_order_and_first_failure(void)
         JUCONF_VALIDATION_SECTION("interfaces");
     static const juconf_validation_section_desc firewall_section =
         JUCONF_VALIDATION_SECTION("firewall");
+    const juconf_validation_section_desc forward_sections[] = {
+        interfaces_section,
+        firewall_section
+    };
+    const juconf_validation_section_desc reversed_sections[] = {
+        firewall_section,
+        interfaces_section
+    };
     int interface_calls = 0;
     message_failure_probe interface_probe = {
         &interface_calls,
@@ -2158,8 +2166,8 @@ test_whole_validation_uses_section_order_and_first_failure(void)
     juconf_node_desc firewall = server_desc;
     juconf_node_desc root_children[2];
     juconf_node_desc root = nested_root_desc;
-    juconf_validation_section_desc sections[2];
     juconf_schema_desc schema = nested_schema;
+    juconf_schema_desc reversed_schema = nested_schema;
     juconf_tree *tree;
     juconf_result *result;
 
@@ -2180,11 +2188,12 @@ test_whole_validation_uses_section_order_and_first_failure(void)
     root.children = root_children;
     root.child_count = 2;
     root.validation = NULL;
-    sections[0] = interfaces_section;
-    sections[1] = firewall_section;
     schema.root = &root;
-    schema.validation_sections = sections;
+    schema.validation_sections = forward_sections;
     schema.validation_section_count = 2;
+    reversed_schema.root = &root;
+    reversed_schema.validation_sections = reversed_sections;
+    reversed_schema.validation_section_count = 2;
     tree = make_tree(
         &schema,
         "{\"interfaces\":{\"host\":\"ge-0/0/0\"},\"firewall\":{}}");
@@ -2215,10 +2224,12 @@ test_whole_validation_uses_section_order_and_first_failure(void)
     }
     CHECK(interface_calls == 1);
     juconf_result_destroy(result);
+    juconf_tree_destroy(tree);
 
     interface_calls = 0;
-    sections[0] = firewall_section;
-    sections[1] = interfaces_section;
+    tree = make_tree(
+        &reversed_schema,
+        "{\"interfaces\":{\"host\":\"ge-0/0/0\"},\"firewall\":{}}");
     result = juconf_tree_validate(tree);
     CHECK(result != NULL);
     CHECK(juconf_result_status(result) == JUCONF_STATUS_MISSING_REQUIRED);
