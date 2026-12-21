@@ -1,7 +1,28 @@
-#include <juconf/junos.h>
-
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+
+#if defined(JUCONF_JUNOS_IMPLEMENTATION)
+static size_t failure_malloc_size;
+
+static void *
+test_malloc(size_t size)
+{
+    if (failure_malloc_size != 0 && size == failure_malloc_size) {
+        failure_malloc_size = 0;
+        return NULL;
+    }
+    return malloc(size);
+}
+
+#define malloc test_malloc
+#endif
+
+#include <juconf/junos.h>
+
+#if defined(JUCONF_JUNOS_IMPLEMENTATION)
+#undef malloc
+#endif
 
 static int failures;
 
@@ -518,6 +539,74 @@ test_named_lists_require_json_arrays(void)
     juconf_result_destroy(result);
 }
 
+#if defined(JUCONF_JUNOS_IMPLEMENTATION)
+static juconf_result *
+test_port_protocol_callback(
+    const juconf_tree *tree,
+    const juconf_path *path,
+    const void *context)
+{
+    failure_malloc_size =
+        strlen(juconf_path_text(path)) +
+        strlen("/source-port") + 1;
+    return juconf_junos_validate_port_protocol(tree, path, context);
+}
+
+static void
+test_path_allocation_failure_is_an_internal_error(void)
+{
+    static const char document[] =
+        "{\"firewall\":{\"family\":{\"inet\":{\"filter\":["
+        "{\"name\":\"edge-filter\",\"term\":["
+        "{\"name\":\"allow-web-traffic\",\"from\":{"
+        "\"protocol\":\"tcp\",\"destination-port\":\"443\"},"
+        "\"then\":{\"accept\":true}}]}]}}}}";
+    juconf_result *result = NULL;
+    juconf_tree *tree = juconf_tree_from_json(
+        &juconf_junos_schema, document, sizeof(document) - 1, &result);
+    juconf_path *from_path = juconf_path_create(
+        "/firewall/family/inet/filter/edge-filter/term/"
+        "allow-web-traffic/from",
+        strlen(
+            "/firewall/family/inet/filter/edge-filter/term/"
+            "allow-web-traffic/from"),
+        NULL);
+    static const juconf_validator_desc validator = {
+        JUCONF_ABI_VERSION,
+        test_port_protocol_callback,
+        NULL
+    };
+
+    CHECK(tree != NULL);
+    CHECK(result == NULL);
+    CHECK(from_path != NULL);
+    if (tree != NULL && from_path != NULL) {
+        result = juconf_validate_callback_list(
+            tree, from_path, &validator, 1);
+        CHECK(failure_malloc_size == 0);
+        failure_malloc_size = 0;
+        CHECK(result != NULL);
+        if (result != NULL) {
+            CHECK(juconf_result_status(result) ==
+                  JUCONF_STATUS_INTERNAL_ERROR);
+            CHECK(juconf_result_message(result) != NULL &&
+                  strcmp(
+                      juconf_result_message(result),
+                      "port protocol validation could not allocate a path") ==
+                      0);
+            CHECK(juconf_result_path(result) != NULL &&
+                  strcmp(
+                      juconf_result_path(result),
+                      juconf_path_text(from_path)) == 0);
+        }
+    }
+    failure_malloc_size = 0;
+    juconf_path_destroy(from_path);
+    juconf_tree_destroy(tree);
+    juconf_result_destroy(result);
+}
+#endif
+
 static void
 test_derived_schema_can_add_linux_option_under_system(void)
 {
@@ -677,6 +766,9 @@ main(void)
     test_recognized_constructs_remain_canonically_valid();
     test_cidr_and_port_ranges_reject_out_of_range_values();
     test_named_lists_require_json_arrays();
+#if defined(JUCONF_JUNOS_IMPLEMENTATION)
+    test_path_allocation_failure_is_an_internal_error();
+#endif
     if (failures != 0) {
         fprintf(stderr, "%d test check(s) failed\n", failures);
         return 1;

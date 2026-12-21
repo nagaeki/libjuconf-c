@@ -986,6 +986,7 @@ juconf_validate_callback_list(
     for (size_t i = 0; i < validator_count; ++i) {
         const juconf_validator_desc *validator = &validators[i];
         juconf_result *callback_result;
+        juconf_status callback_status;
         const char *message;
         const char *callback_path;
         juconf_result *failure;
@@ -1003,7 +1004,11 @@ juconf_validate_callback_list(
         }
         callback_path = juconf_result_path(callback_result);
         message = juconf_result_message(callback_result);
-        if (juconf_result_status(callback_result) ==
+        callback_status = juconf_result_status(callback_result);
+        if (callback_status == JUCONF_STATUS_INTERNAL_ERROR) {
+            return callback_result;
+        }
+        if (callback_status ==
                 JUCONF_STATUS_VALIDATION_FAILED &&
             callback_path != NULL && callback_path[0] != '\0' &&
             message != NULL && message[0] != '\0') {

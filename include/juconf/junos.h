@@ -319,6 +319,17 @@ juconf_junos_child_path(
     return path;
 }
 
+static juconf_result *
+juconf_junos_internal_failure(
+    const char *message,
+    const juconf_path *path)
+{
+    return juconf_result_internal_new(
+        JUCONF_STATUS_INTERNAL_ERROR,
+        message,
+        path == NULL ? NULL : juconf_path_text(path));
+}
+
 static bool
 juconf_junos_protocol_supports_ports(
     const juconf_tree *tree,
@@ -361,7 +372,7 @@ juconf_junos_validate_port_protocol(
     if (source_port == NULL ||
         destination_port == NULL ||
         protocol == NULL) {
-        failure = juconf_validation_failure(
+        failure = juconf_junos_internal_failure(
             "port protocol validation could not allocate a path",
             path);
         goto done;
@@ -440,7 +451,7 @@ juconf_junos_validate_term_actions(
         bool present;
 
         if (action_path == NULL) {
-            return juconf_validation_failure(
+            return juconf_junos_internal_failure(
                 "term action validation could not allocate a path",
                 path);
         }
@@ -478,7 +489,7 @@ juconf_junos_validate_interface_filter_reference(
     const juconf_value *value;
     const char *reference;
     size_t reference_length = 0;
-    juconf_path *filter_path;
+    juconf_path *filter_path = NULL;
     size_t filter_count = 0;
     bool found = false;
     juconf_result *failure = NULL;
@@ -488,13 +499,19 @@ juconf_junos_validate_interface_filter_reference(
     reference = value == NULL
                     ? NULL
                     : juconf_value_as_string(value, &reference_length);
+    if (reference == NULL) {
+        failure = juconf_validation_failure(
+            "interface filter reference is not valid",
+            path);
+        goto done;
+    }
     filter_path = juconf_path_create(
         filter_path_text,
         sizeof(filter_path_text) - 1,
         NULL);
-    if (reference == NULL || filter_path == NULL) {
-        failure = juconf_validation_failure(
-            "interface filter reference is not valid",
+    if (filter_path == NULL) {
+        failure = juconf_junos_internal_failure(
+            "interface filter reference could not allocate a path",
             path);
         goto done;
     }
