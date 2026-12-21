@@ -235,6 +235,13 @@ function(stage_closure_headers closure)
             DESTINATION "${closure_header_dir}"
         )
     endforeach()
+    if("junos" IN_LIST ARGN)
+        file(
+            COPY
+            "${TEST_SOURCE_DIR}/include/juconf/junos"
+            DESTINATION "${closure_header_dir}"
+        )
+    endif()
 endfunction()
 stage_closure_headers(structural result schema tree)
 stage_closure_headers(validate result schema tree validate)
