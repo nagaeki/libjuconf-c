@@ -6,5 +6,6 @@
 #include <juconf/tree.h>
 #include <juconf/validate.h>
 #include <juconf/edit.h>
+#include <juconf/junos.h>
 
 #endif
