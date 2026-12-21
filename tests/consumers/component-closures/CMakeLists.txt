@@ -9,15 +9,19 @@ set(CMAKE_C_EXTENSIONS OFF)
 enable_testing()
 
 find_package(json-c CONFIG QUIET)
-if(TARGET json-c::json-c)
-    set(JUCONF_JSON_C_TARGET json-c::json-c)
-else()
+if(NOT TARGET json-c::json-c)
     find_path(JUCONF_JSON_C_INCLUDE_DIR json-c/json.h)
     find_library(JUCONF_JSON_C_LIBRARY NAMES json-c)
     if(NOT JUCONF_JSON_C_INCLUDE_DIR OR NOT JUCONF_JSON_C_LIBRARY)
         message(FATAL_ERROR "json-c headers and library are required")
     endif()
-    set(JUCONF_JSON_C_TARGET "${JUCONF_JSON_C_LIBRARY}")
+    add_library(json-c::json-c UNKNOWN IMPORTED)
+    set_target_properties(
+        json-c::json-c
+        PROPERTIES
+            IMPORTED_LOCATION "${JUCONF_JSON_C_LIBRARY}"
+            INTERFACE_INCLUDE_DIRECTORIES "${JUCONF_JSON_C_INCLUDE_DIR}"
+    )
 endif()
 
 function(juconf_add_closure_consumer name)
@@ -35,21 +39,10 @@ function(juconf_add_closure_consumer name)
         "juconf_${name}_closure_consumer"
         PRIVATE ${JUCONF_CLOSURE_DEFINITIONS}
     )
-    if(TARGET json-c::json-c)
-        target_link_libraries(
-            "juconf_${name}_closure_consumer"
-            PRIVATE json-c::json-c
-        )
-    else()
-        target_include_directories(
-            "juconf_${name}_closure_consumer"
-            PRIVATE "${JUCONF_JSON_C_INCLUDE_DIR}"
-        )
-        target_link_libraries(
-            "juconf_${name}_closure_consumer"
-            PRIVATE "${JUCONF_JSON_C_LIBRARY}"
-        )
-    endif()
+    target_link_libraries(
+        "juconf_${name}_closure_consumer"
+        PRIVATE json-c::json-c
+    )
     if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
         target_compile_options(
             "juconf_${name}_closure_consumer"
