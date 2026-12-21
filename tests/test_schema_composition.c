@@ -114,7 +114,8 @@ static const juconf_node_validation_desc base_mode_validation = {
     base_mode_constraints,
     sizeof(base_mode_constraints) / sizeof(base_mode_constraints[0]),
     base_mode_validators,
-    sizeof(base_mode_validators) / sizeof(base_mode_validators[0])
+    sizeof(base_mode_validators) / sizeof(base_mode_validators[0]),
+    NULL
 };
 
 static const juconf_node_desc mode_desc = {
@@ -224,7 +225,9 @@ static const juconf_schema_desc base_schema = {
     JUCONF_ABI_VERSION,
     "test.application.base",
     7,
-    &base_root_desc
+    &base_root_desc,
+    NULL,
+    0
 };
 
 static const juconf_node_desc extension_children[] = {backend_desc};
@@ -272,7 +275,9 @@ static const juconf_schema_desc derived_schema = {
     JUCONF_ABI_VERSION,
     "test.application.derived",
     8,
-    &derived_root_desc
+    &derived_root_desc,
+    NULL,
+    0
 };
 
 static const juconf_validator_fragment_desc base_mode_validator_fragment =
@@ -322,7 +327,8 @@ static const juconf_node_validation_desc composed_mode_validation = {
         sizeof(composed_mode_constraints[0]),
     appended_mode_validators,
     sizeof(appended_mode_validators) /
-        sizeof(appended_mode_validators[0])
+        sizeof(appended_mode_validators[0]),
+    NULL
 };
 
 static const juconf_node_desc composed_mode_desc = {
@@ -380,7 +386,9 @@ static const juconf_schema_desc composed_validator_schema = {
     JUCONF_ABI_VERSION,
     "test.application.composed-validators",
     7,
-    &composed_root_desc
+    &composed_root_desc,
+    NULL,
+    0
 };
 
 static const juconf_validator_desc replacement_mode_validators[] = {
@@ -398,7 +406,8 @@ static const juconf_node_validation_desc replacement_mode_validation = {
     0,
     replacement_mode_validators,
     sizeof(replacement_mode_validators) /
-        sizeof(replacement_mode_validators[0])
+        sizeof(replacement_mode_validators[0]),
+    NULL
 };
 
 static const juconf_node_desc replacement_mode_desc = {
@@ -456,7 +465,9 @@ static const juconf_schema_desc replacement_validator_schema = {
     JUCONF_ABI_VERSION,
     "test.application.replaced-validators",
     7,
-    &replacement_root_desc
+    &replacement_root_desc,
+    NULL,
+    0
 };
 
 static const juconf_node_desc duplicate_children[] = {
@@ -482,7 +493,9 @@ static const juconf_schema_desc duplicate_fragment_schema = {
     JUCONF_ABI_VERSION,
     "test.application.duplicate-fragment",
     1,
-    &duplicate_root_desc
+    &duplicate_root_desc,
+    NULL,
+    0
 };
 
 static const juconf_node_desc root_fragment_desc =
@@ -493,7 +506,9 @@ static const juconf_schema_desc root_fragment_schema = {
     JUCONF_ABI_VERSION,
     "test.application.root-fragment",
     1,
-    &root_fragment_desc
+    &root_fragment_desc,
+    NULL,
+    0
 };
 
 static const juconf_node_desc cyclic_children[1];
@@ -519,7 +534,9 @@ static const juconf_schema_desc cyclic_fragment_schema = {
     JUCONF_ABI_VERSION,
     "test.application.cyclic-fragment",
     1,
-    &cyclic_fragment_root_desc
+    &cyclic_fragment_root_desc,
+    NULL,
+    0
 };
 
 static const juconf_validator_desc cyclic_validators[1];
@@ -537,7 +554,8 @@ static const juconf_node_validation_desc cyclic_validator_validation = {
     NULL,
     0,
     cyclic_validators,
-    1
+    1,
+    NULL
 };
 
 static const juconf_node_desc cyclic_validator_mode_desc = {
@@ -570,7 +588,9 @@ static const juconf_schema_desc cyclic_validator_schema = {
     JUCONF_ABI_VERSION,
     "test.application.cyclic-validator",
     1,
-    &cyclic_validator_root_desc
+    &cyclic_validator_root_desc,
+    NULL,
+    0
 };
 
 static void

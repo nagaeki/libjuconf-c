@@ -20,7 +20,8 @@ static const juconf_node_validation_desc required_validation = {
     NULL,
     0,
     NULL,
-    0
+    0,
+    NULL
 };
 
 static const juconf_constraint_desc port_constraints[] = {
@@ -37,7 +38,8 @@ static const juconf_node_validation_desc port_validation = {
     port_constraints,
     1,
     NULL,
-    0
+    0,
+    NULL
 };
 
 static const juconf_node_desc host_desc = {
@@ -72,7 +74,9 @@ static const juconf_schema_desc config_schema = {
     JUCONF_ABI_VERSION,
     "test.validate",
     1,
-    &root_desc
+    &root_desc,
+    NULL,
+    0
 };
 
 static const juconf_node_desc server_children[] = {host_desc};
@@ -198,7 +202,9 @@ static const juconf_schema_desc nested_schema = {
     JUCONF_ABI_VERSION,
     "test.nested",
     2,
-    &nested_root_desc
+    &nested_root_desc,
+    NULL,
+    0
 };
 
 static juconf_tree *
@@ -387,7 +393,8 @@ expect_leaf_validation_status(
         constraints,
         constraint_count,
         NULL,
-        0
+        0,
+        NULL
     };
     juconf_node_desc root = {
         JUCONF_ABI_VERSION,
@@ -405,7 +412,9 @@ expect_leaf_validation_status(
         JUCONF_ABI_VERSION,
         "test.constraint",
         3,
-        &root
+        &root,
+        NULL,
+        0
     };
     juconf_tree *tree;
     juconf_result *result;
@@ -486,7 +495,8 @@ expect_container_validation_status(
         constraints,
         constraint_count,
         NULL,
-        0
+        0,
+        NULL
     };
     juconf_node_desc root = {
         JUCONF_ABI_VERSION,
@@ -504,7 +514,9 @@ expect_container_validation_status(
         JUCONF_ABI_VERSION,
         "test.container-constraint",
         4,
-        &root
+        &root,
+        NULL,
+        0
     };
     juconf_tree *tree;
     juconf_result *result;
@@ -781,7 +793,8 @@ test_callbacks_receive_context_tree_and_path_for_every_node_kind(void)
         NULL,
         0,
         &leaf_validator,
-        1
+        1,
+        NULL
     };
     juconf_node_validation_desc object_validation = {
         JUCONF_ABI_VERSION,
@@ -789,7 +802,8 @@ test_callbacks_receive_context_tree_and_path_for_every_node_kind(void)
         NULL,
         0,
         &object_validator,
-        1
+        1,
+        NULL
     };
     juconf_node_validation_desc list_validation = {
         JUCONF_ABI_VERSION,
@@ -797,7 +811,8 @@ test_callbacks_receive_context_tree_and_path_for_every_node_kind(void)
         NULL,
         0,
         &list_validator,
-        1
+        1,
+        NULL
     };
     juconf_node_validation_desc map_validation = {
         JUCONF_ABI_VERSION,
@@ -805,7 +820,8 @@ test_callbacks_receive_context_tree_and_path_for_every_node_kind(void)
         NULL,
         0,
         &map_validator,
-        1
+        1,
+        NULL
     };
     juconf_node_desc host = host_desc;
     juconf_node_desc server = server_desc;
@@ -904,6 +920,48 @@ counting_callback(
     return NULL;
 }
 
+typedef struct section_reference_probe {
+    int *calls;
+    const char *reference_path;
+    const char *expected_value;
+} section_reference_probe;
+
+static juconf_result *
+section_reference_callback(
+    const juconf_tree *tree,
+    const juconf_path *path,
+    const void *context)
+{
+    const section_reference_probe *probe = context;
+    juconf_path *reference_path;
+    const juconf_value *value;
+    const char *actual;
+    size_t actual_length = 0;
+
+    CHECK(tree != NULL);
+    CHECK(path != NULL);
+    CHECK(probe != NULL);
+    ++*probe->calls;
+    reference_path = juconf_path_create(
+        probe->reference_path,
+        strlen(probe->reference_path),
+        NULL);
+    CHECK(reference_path != NULL);
+    value = juconf_tree_get(tree, reference_path, NULL);
+    juconf_path_destroy(reference_path);
+    CHECK(value != NULL);
+    actual = juconf_value_as_string(value, &actual_length);
+    CHECK(actual != NULL);
+    if (actual != NULL &&
+        actual_length == strlen(probe->expected_value) &&
+        memcmp(actual, probe->expected_value, actual_length) == 0) {
+        return NULL;
+    }
+    return juconf_validation_failure(
+        "referenced firewall value is not accepted",
+        path);
+}
+
 static juconf_result *
 blank_failure_callback(
     const juconf_tree *tree,
@@ -916,6 +974,25 @@ blank_failure_callback(
     CHECK(path != NULL);
     ++*calls;
     return juconf_validation_failure(NULL, NULL);
+}
+
+typedef struct message_failure_probe {
+    int *calls;
+    const char *message;
+} message_failure_probe;
+
+static juconf_result *
+message_failure_callback(
+    const juconf_tree *tree,
+    const juconf_path *path,
+    const void *context)
+{
+    const message_failure_probe *probe = context;
+
+    CHECK(tree != NULL);
+    CHECK(path != NULL);
+    ++*probe->calls;
+    return juconf_validation_failure(probe->message, path);
 }
 
 static void
@@ -957,6 +1034,7 @@ test_completeness_before_semantics_and_semantic_order(void)
     mode_validation.constraint_count = 1;
     mode_validation.validators = mode_validators;
     mode_validation.validator_count = 1;
+    mode_validation.section = NULL;
     mode.validation = &mode_validation;
 
     token.name = "token";
@@ -991,6 +1069,7 @@ test_completeness_before_semantics_and_semantic_order(void)
     value_validation.constraint_count = 1;
     value_validation.validators = value_validators;
     value_validation.validator_count = 1;
+    value_validation.section = NULL;
     value.validation = &value_validation;
 
     root_validators[0].abi_version = JUCONF_ABI_VERSION;
@@ -1002,6 +1081,7 @@ test_completeness_before_semantics_and_semantic_order(void)
     root_validation.constraint_count = 0;
     root_validation.validators = root_validators;
     root_validation.validator_count = 1;
+    root_validation.section = NULL;
     semantic_root_children[0] = value;
     semantic_root.children = semantic_root_children;
     semantic_root.child_count = 1;
@@ -1067,6 +1147,7 @@ test_callback_path_override_and_first_failure_are_returned(void)
     server_validation.constraint_count = 0;
     server_validation.validators = server_validators;
     server_validation.validator_count = 2;
+    server_validation.section = NULL;
     server.validation = &server_validation;
 
     root_validators[0].abi_version = JUCONF_ABI_VERSION;
@@ -1108,7 +1189,8 @@ test_deterministic_traversal_and_json_key_order_independence(void)
         constraints,
         1,
         NULL,
-        0
+        0,
+        NULL
     };
     juconf_node_desc second = host_desc;
     juconf_node_desc first = host_desc;
@@ -1250,7 +1332,8 @@ test_validation_declarations_are_checked_before_instances(void)
         &constraint,
         1,
         NULL,
-        0
+        0,
+        NULL
     };
 
     constraint = make_int64_constraint(
@@ -1477,6 +1560,7 @@ test_required_containers_and_absent_optional_rules(void)
     optional_validation.constraint_count = 1;
     optional_validation.validators = optional_validators;
     optional_validation.validator_count = 1;
+    optional_validation.section = NULL;
     optional.validation = &optional_validation;
     root.children = &optional;
     root.child_count = 1;
@@ -1502,7 +1586,8 @@ test_builtin_constraints_use_declared_order(void)
         constraints,
         2,
         NULL,
-        0
+        0,
+        NULL
     };
     juconf_node_desc root = nested_root_desc;
     juconf_schema_desc schema = nested_schema;
@@ -1558,7 +1643,8 @@ test_callback_failure_defaults_message_and_current_path(void)
         NULL,
         0,
         &validator,
-        1
+        1,
+        NULL
     };
     juconf_node_desc leaf = host_desc;
     juconf_node_desc root = nested_root_desc;
@@ -1735,7 +1821,8 @@ test_json_validation_checks_declarations_before_decoding(void)
         NULL,
         0,
         NULL,
-        0
+        0,
+        NULL
     };
     juconf_node_desc host = host_desc;
     juconf_node_desc root = root_desc;
@@ -1758,6 +1845,652 @@ test_json_validation_checks_declarations_before_decoding(void)
     juconf_result_destroy(result);
 }
 
+static void
+test_named_section_validation_is_isolated_from_other_sections(void)
+{
+    static const juconf_validation_section_desc interfaces_section = {
+        JUCONF_ABI_VERSION,
+        "interfaces"
+    };
+    static const juconf_validation_section_desc firewall_section = {
+        JUCONF_ABI_VERSION,
+        "firewall"
+    };
+    static const juconf_node_validation_desc interface_host_validation = {
+        JUCONF_ABI_VERSION,
+        true,
+        NULL,
+        0,
+        NULL,
+        0,
+        &interfaces_section
+    };
+    static const juconf_node_validation_desc firewall_name_validation = {
+        JUCONF_ABI_VERSION,
+        true,
+        NULL,
+        0,
+        NULL,
+        0,
+        &firewall_section
+    };
+    static const juconf_node_desc interface_host = {
+        JUCONF_ABI_VERSION,
+        "host",
+        JUCONF_NODE_LEAF,
+        NULL,
+        0,
+        NULL,
+        NULL,
+        NULL,
+        JUCONF_LEAF_STRING,
+        &interface_host_validation
+    };
+    static const juconf_node_desc firewall_name = {
+        JUCONF_ABI_VERSION,
+        "name",
+        JUCONF_NODE_LEAF,
+        NULL,
+        0,
+        NULL,
+        NULL,
+        NULL,
+        JUCONF_LEAF_STRING,
+        &firewall_name_validation
+    };
+    static const juconf_node_desc interfaces = {
+        JUCONF_ABI_VERSION,
+        "interfaces",
+        JUCONF_NODE_OBJECT,
+        &interface_host,
+        1,
+        NULL,
+        NULL,
+        NULL,
+        0,
+        NULL
+    };
+    static const juconf_node_desc firewall = {
+        JUCONF_ABI_VERSION,
+        "firewall",
+        JUCONF_NODE_OBJECT,
+        &firewall_name,
+        1,
+        NULL,
+        NULL,
+        NULL,
+        0,
+        NULL
+    };
+    static const juconf_node_desc root_children[] = {
+        interfaces,
+        firewall
+    };
+    static const juconf_node_desc root = {
+        JUCONF_ABI_VERSION,
+        "root",
+        JUCONF_NODE_OBJECT,
+        root_children,
+        2,
+        NULL,
+        NULL,
+        NULL,
+        0,
+        NULL
+    };
+    static const juconf_validation_section_desc sections[] = {
+        interfaces_section,
+        firewall_section
+    };
+    static const juconf_schema_desc schema = {
+        JUCONF_ABI_VERSION,
+        "test.sections",
+        1,
+        &root,
+        sections,
+        2
+    };
+    juconf_tree *tree = make_tree(
+        &schema,
+        "{\"interfaces\":{},\"firewall\":{}}");
+    juconf_result *result =
+        juconf_tree_validate_section(tree, "interfaces");
+
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_MISSING_REQUIRED);
+    CHECK(juconf_result_path(result) != NULL);
+    if (juconf_result_path(result) != NULL) {
+        CHECK(strcmp(juconf_result_path(result), "/interfaces/host") == 0);
+    }
+    juconf_result_destroy(result);
+    juconf_tree_destroy(tree);
+
+    tree = make_tree(
+        &schema,
+        "{\"interfaces\":{\"host\":\"ge-0/0/0\"},\"firewall\":{}}");
+    result = juconf_tree_validate_section(tree, "interfaces");
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_OK);
+    juconf_result_destroy(result);
+
+    result = juconf_tree_validate(tree);
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_MISSING_REQUIRED);
+    CHECK(juconf_result_path(result) != NULL);
+    if (juconf_result_path(result) != NULL) {
+        CHECK(strcmp(juconf_result_path(result), "/firewall/name") == 0);
+    }
+    juconf_result_destroy(result);
+    juconf_tree_destroy(tree);
+}
+
+static void
+test_section_callback_can_read_another_section_without_running_its_rules(
+    void)
+{
+    static const juconf_validation_section_desc interfaces_section =
+        JUCONF_VALIDATION_SECTION("interfaces");
+    static const juconf_validation_section_desc firewall_section =
+        JUCONF_VALIDATION_SECTION("firewall");
+    int interface_calls = 0;
+    int firewall_calls = 0;
+    section_reference_probe probe = {
+        &interface_calls,
+        "/firewall/name",
+        "trusted"
+    };
+    juconf_validator_desc interface_validator = {
+        JUCONF_ABI_VERSION,
+        section_reference_callback,
+        &probe
+    };
+    juconf_validator_desc firewall_validator = {
+        JUCONF_ABI_VERSION,
+        blank_failure_callback,
+        &firewall_calls
+    };
+    juconf_node_validation_desc interface_validation = {
+        JUCONF_ABI_VERSION,
+        true,
+        NULL,
+        0,
+        &interface_validator,
+        1,
+        &interfaces_section
+    };
+    juconf_node_validation_desc firewall_validation = {
+        JUCONF_ABI_VERSION,
+        true,
+        NULL,
+        0,
+        &firewall_validator,
+        1,
+        &firewall_section
+    };
+    juconf_node_desc interface_host = host_desc;
+    juconf_node_desc firewall_name = host_desc;
+    juconf_node_desc interfaces = server_desc;
+    juconf_node_desc firewall = server_desc;
+    juconf_node_desc root_children[2];
+    juconf_node_desc root = nested_root_desc;
+    juconf_validation_section_desc sections[2];
+    juconf_schema_desc schema = nested_schema;
+    juconf_tree *tree;
+    juconf_result *result;
+
+    interface_host.name = "host";
+    interface_host.validation = &interface_validation;
+    firewall_name.name = "name";
+    firewall_name.validation = &firewall_validation;
+    interfaces.name = "interfaces";
+    interfaces.children = &interface_host;
+    interfaces.child_count = 1;
+    interfaces.validation = NULL;
+    firewall.name = "firewall";
+    firewall.children = &firewall_name;
+    firewall.child_count = 1;
+    firewall.validation = NULL;
+    root_children[0] = interfaces;
+    root_children[1] = firewall;
+    root.children = root_children;
+    root.child_count = 2;
+    root.validation = NULL;
+    sections[0] = interfaces_section;
+    sections[1] = firewall_section;
+    schema.root = &root;
+    schema.validation_sections = sections;
+    schema.validation_section_count = 2;
+
+    tree = make_tree(
+        &schema,
+        "{\"interfaces\":{\"host\":\"ge-0/0/0\"},"
+        "\"firewall\":{\"name\":\"trusted\"}}");
+    result = juconf_tree_validate_section(tree, "interfaces");
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_OK);
+    CHECK(interface_calls == 1);
+    CHECK(firewall_calls == 0);
+    juconf_result_destroy(result);
+
+    result = juconf_tree_validate_completeness_section(
+        tree, "interfaces");
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_OK);
+    CHECK(interface_calls == 1);
+    CHECK(firewall_calls == 0);
+    juconf_result_destroy(result);
+
+    result = juconf_tree_validate_section(tree, "firewall");
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) ==
+          JUCONF_STATUS_VALIDATION_FAILED);
+    CHECK(juconf_result_path(result) != NULL);
+    if (juconf_result_path(result) != NULL) {
+        CHECK(strcmp(juconf_result_path(result), "/firewall/name") == 0);
+    }
+    CHECK(interface_calls == 1);
+    CHECK(firewall_calls == 1);
+    juconf_result_destroy(result);
+    juconf_tree_destroy(tree);
+
+    tree = make_tree(
+        &schema,
+        "{\"interfaces\":{\"host\":\"ge-0/0/0\"},"
+        "\"firewall\":{\"name\":\"untrusted\"}}");
+    result = juconf_tree_validate_section(tree, "interfaces");
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) ==
+          JUCONF_STATUS_VALIDATION_FAILED);
+    CHECK(juconf_result_message(result) != NULL);
+    if (juconf_result_message(result) != NULL) {
+        CHECK(strcmp(
+                  juconf_result_message(result),
+                  "referenced firewall value is not accepted") == 0);
+    }
+    CHECK(juconf_result_path(result) != NULL);
+    if (juconf_result_path(result) != NULL) {
+        CHECK(strcmp(juconf_result_path(result), "/interfaces/host") == 0);
+    }
+    CHECK(interface_calls == 2);
+    CHECK(firewall_calls == 1);
+    juconf_result_destroy(result);
+    juconf_tree_destroy(tree);
+}
+
+static void
+test_whole_validation_uses_section_order_and_first_failure(void)
+{
+    static const juconf_validation_section_desc interfaces_section =
+        JUCONF_VALIDATION_SECTION("interfaces");
+    static const juconf_validation_section_desc firewall_section =
+        JUCONF_VALIDATION_SECTION("firewall");
+    int interface_calls = 0;
+    message_failure_probe interface_probe = {
+        &interface_calls,
+        "interfaces rejected"
+    };
+    juconf_validator_desc interface_validator = {
+        JUCONF_ABI_VERSION,
+        message_failure_callback,
+        &interface_probe
+    };
+    juconf_node_validation_desc interface_validation = {
+        JUCONF_ABI_VERSION,
+        true,
+        NULL,
+        0,
+        &interface_validator,
+        1,
+        &interfaces_section
+    };
+    juconf_node_validation_desc firewall_validation = {
+        JUCONF_ABI_VERSION,
+        true,
+        NULL,
+        0,
+        NULL,
+        0,
+        &firewall_section
+    };
+    juconf_node_desc interface_host = host_desc;
+    juconf_node_desc firewall_name = host_desc;
+    juconf_node_desc interfaces = server_desc;
+    juconf_node_desc firewall = server_desc;
+    juconf_node_desc root_children[2];
+    juconf_node_desc root = nested_root_desc;
+    juconf_validation_section_desc sections[2];
+    juconf_schema_desc schema = nested_schema;
+    juconf_tree *tree;
+    juconf_result *result;
+
+    interface_host.name = "host";
+    interface_host.validation = &interface_validation;
+    firewall_name.name = "name";
+    firewall_name.validation = &firewall_validation;
+    interfaces.name = "interfaces";
+    interfaces.children = &interface_host;
+    interfaces.child_count = 1;
+    interfaces.validation = NULL;
+    firewall.name = "firewall";
+    firewall.children = &firewall_name;
+    firewall.child_count = 1;
+    firewall.validation = NULL;
+    root_children[0] = interfaces;
+    root_children[1] = firewall;
+    root.children = root_children;
+    root.child_count = 2;
+    root.validation = NULL;
+    sections[0] = interfaces_section;
+    sections[1] = firewall_section;
+    schema.root = &root;
+    schema.validation_sections = sections;
+    schema.validation_section_count = 2;
+    tree = make_tree(
+        &schema,
+        "{\"interfaces\":{\"host\":\"ge-0/0/0\"},\"firewall\":{}}");
+
+    result = juconf_tree_validate_section(tree, "firewall");
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_MISSING_REQUIRED);
+    CHECK(juconf_result_path(result) != NULL);
+    if (juconf_result_path(result) != NULL) {
+        CHECK(strcmp(juconf_result_path(result), "/firewall/name") == 0);
+    }
+    CHECK(interface_calls == 0);
+    juconf_result_destroy(result);
+
+    result = juconf_tree_validate(tree);
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) ==
+          JUCONF_STATUS_VALIDATION_FAILED);
+    CHECK(juconf_result_message(result) != NULL);
+    if (juconf_result_message(result) != NULL) {
+        CHECK(strcmp(
+                  juconf_result_message(result),
+                  "interfaces rejected") == 0);
+    }
+    CHECK(juconf_result_path(result) != NULL);
+    if (juconf_result_path(result) != NULL) {
+        CHECK(strcmp(juconf_result_path(result), "/interfaces/host") == 0);
+    }
+    CHECK(interface_calls == 1);
+    juconf_result_destroy(result);
+
+    interface_calls = 0;
+    sections[0] = firewall_section;
+    sections[1] = interfaces_section;
+    result = juconf_tree_validate(tree);
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_MISSING_REQUIRED);
+    CHECK(juconf_result_path(result) != NULL);
+    if (juconf_result_path(result) != NULL) {
+        CHECK(strcmp(juconf_result_path(result), "/firewall/name") == 0);
+    }
+    CHECK(interface_calls == 0);
+    juconf_result_destroy(result);
+    juconf_tree_destroy(tree);
+}
+
+static void
+test_section_declarations_and_selection_are_checked(void)
+{
+    static const char invalid_utf8_name[] = {(char)0xff, '\0'};
+    juconf_validation_section_desc section =
+        JUCONF_VALIDATION_SECTION("interfaces");
+    juconf_validation_section_desc duplicate_sections[2];
+    juconf_node_validation_desc validation = required_validation;
+    juconf_node_desc host = host_desc;
+    juconf_node_desc root = nested_root_desc;
+    juconf_schema_desc schema = nested_schema;
+    juconf_tree *tree;
+    juconf_result *result = NULL;
+
+    host.validation = &validation;
+    root.children = &host;
+    root.child_count = 1;
+    root.validation = NULL;
+    schema.root = &root;
+
+    validation.section = &section;
+    tree = make_tree(&schema, "{\"host\":\"api.local\"}");
+    result = juconf_tree_validate(tree);
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_INVALID_SCHEMA);
+    juconf_result_destroy(result);
+    juconf_tree_destroy(tree);
+
+    validation.section = NULL;
+    schema.validation_sections = &section;
+    schema.validation_section_count = 0;
+    tree = make_tree(&schema, "{\"host\":\"api.local\"}");
+    result = juconf_tree_validate(tree);
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_INVALID_SCHEMA);
+    juconf_result_destroy(result);
+    juconf_tree_destroy(tree);
+
+    schema.validation_sections = NULL;
+    schema.validation_section_count = 1;
+    tree = make_tree(&schema, "{\"host\":\"api.local\"}");
+    result = juconf_tree_validate(tree);
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_INVALID_SCHEMA);
+    juconf_result_destroy(result);
+    juconf_tree_destroy(tree);
+
+    schema.validation_sections = &section;
+    schema.validation_section_count = 1;
+    section.abi_version = JUCONF_ABI_VERSION + 1;
+    tree = make_tree(&schema, "{\"host\":\"api.local\"}");
+    result = juconf_tree_validate(tree);
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_INVALID_SCHEMA);
+    juconf_result_destroy(result);
+    juconf_tree_destroy(tree);
+
+    section = (juconf_validation_section_desc)
+        JUCONF_VALIDATION_SECTION(NULL);
+    tree = make_tree(&schema, "{\"host\":\"api.local\"}");
+    result = juconf_tree_validate(tree);
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_INVALID_SCHEMA);
+    juconf_result_destroy(result);
+    juconf_tree_destroy(tree);
+
+    section = (juconf_validation_section_desc)
+        JUCONF_VALIDATION_SECTION("");
+    tree = make_tree(&schema, "{\"host\":\"api.local\"}");
+    result = juconf_tree_validate(tree);
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_INVALID_SCHEMA);
+    juconf_result_destroy(result);
+    juconf_tree_destroy(tree);
+
+    section = (juconf_validation_section_desc)
+        JUCONF_VALIDATION_SECTION("interfaces/edge");
+    tree = make_tree(&schema, "{\"host\":\"api.local\"}");
+    result = juconf_tree_validate(tree);
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_INVALID_SCHEMA);
+    juconf_result_destroy(result);
+    juconf_tree_destroy(tree);
+
+    section = (juconf_validation_section_desc)
+        JUCONF_VALIDATION_SECTION(invalid_utf8_name);
+    tree = make_tree(&schema, "{\"host\":\"api.local\"}");
+    result = juconf_tree_validate(tree);
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_INVALID_SCHEMA);
+    juconf_result_destroy(result);
+    juconf_tree_destroy(tree);
+
+    section = (juconf_validation_section_desc)
+        JUCONF_VALIDATION_SECTION("interfaces");
+    duplicate_sections[0] = section;
+    duplicate_sections[1] = section;
+    schema.validation_sections = duplicate_sections;
+    schema.validation_section_count = 2;
+    tree = make_tree(&schema, "{\"host\":\"api.local\"}");
+    result = juconf_tree_validate(tree);
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_INVALID_SCHEMA);
+    juconf_result_destroy(result);
+    juconf_tree_destroy(tree);
+
+    schema.validation_sections = &section;
+    schema.validation_section_count = 1;
+    validation.section = &section;
+    tree = make_tree(&schema, "{\"host\":\"api.local\"}");
+    result = juconf_tree_validate_section(tree, "interfaces");
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_OK);
+    juconf_result_destroy(result);
+
+    result = juconf_tree_validate_section(tree, "firewall");
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_INVALID_ARGUMENT);
+    juconf_result_destroy(result);
+
+    result = juconf_tree_validate_section(tree, "");
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_INVALID_ARGUMENT);
+    juconf_result_destroy(result);
+
+    result = juconf_tree_validate_section(tree, NULL);
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_INVALID_ARGUMENT);
+    juconf_result_destroy(result);
+
+    result = juconf_tree_validate_completeness_section(tree, "firewall");
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_INVALID_ARGUMENT);
+    juconf_result_destroy(result);
+
+    result = juconf_tree_validate_section(NULL, "interfaces");
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_INVALID_ARGUMENT);
+    juconf_result_destroy(result);
+    juconf_tree_destroy(tree);
+
+    section.abi_version = JUCONF_ABI_VERSION + 1;
+    tree = juconf_tree_validate_json(&schema, "{", 1, &result);
+    CHECK(tree == NULL);
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_INVALID_SCHEMA);
+    juconf_result_destroy(result);
+}
+
+static void
+test_section_constraints_and_json_whole_validation(void)
+{
+    static const char *const allowed_states[] = {"up", "down"};
+    static const juconf_validation_section_desc interfaces_section =
+        JUCONF_VALIDATION_SECTION("interfaces");
+    static const juconf_validation_section_desc firewall_section =
+        JUCONF_VALIDATION_SECTION("firewall");
+    const char document[] =
+        "{\"interfaces\":{\"state\":\"broken\"},\"firewall\":{}}";
+    juconf_constraint_desc state_constraint =
+        make_enum_constraint(allowed_states, 2);
+    juconf_node_validation_desc state_validation = {
+        JUCONF_ABI_VERSION,
+        true,
+        &state_constraint,
+        1,
+        NULL,
+        0,
+        &interfaces_section
+    };
+    juconf_node_validation_desc firewall_validation = {
+        JUCONF_ABI_VERSION,
+        true,
+        NULL,
+        0,
+        NULL,
+        0,
+        &firewall_section
+    };
+    juconf_node_desc interface_state = host_desc;
+    juconf_node_desc firewall_name = host_desc;
+    juconf_node_desc interfaces = server_desc;
+    juconf_node_desc firewall = server_desc;
+    juconf_node_desc root_children[2];
+    juconf_node_desc root = nested_root_desc;
+    juconf_validation_section_desc sections[2];
+    juconf_schema_desc schema = nested_schema;
+    juconf_tree *tree;
+    juconf_result *result = NULL;
+
+    interface_state.name = "state";
+    interface_state.leaf_type = JUCONF_LEAF_ENUM;
+    interface_state.validation = &state_validation;
+    firewall_name.name = "name";
+    firewall_name.validation = &firewall_validation;
+    interfaces.name = "interfaces";
+    interfaces.children = &interface_state;
+    interfaces.child_count = 1;
+    interfaces.validation = NULL;
+    firewall.name = "firewall";
+    firewall.children = &firewall_name;
+    firewall.child_count = 1;
+    firewall.validation = NULL;
+    root_children[0] = interfaces;
+    root_children[1] = firewall;
+    root.children = root_children;
+    root.child_count = 2;
+    root.validation = NULL;
+    sections[0] = interfaces_section;
+    sections[1] = firewall_section;
+    schema.root = &root;
+    schema.validation_sections = sections;
+    schema.validation_section_count = 2;
+
+    tree = make_tree(&schema, document);
+    result = juconf_tree_validate_completeness_section(
+        tree, "interfaces");
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_OK);
+    juconf_result_destroy(result);
+
+    result = juconf_tree_validate_section(tree, "interfaces");
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) ==
+          JUCONF_STATUS_VALIDATION_FAILED);
+    CHECK(juconf_result_path(result) != NULL);
+    if (juconf_result_path(result) != NULL) {
+        CHECK(strcmp(
+                  juconf_result_path(result),
+                  "/interfaces/state") == 0);
+    }
+    juconf_result_destroy(result);
+
+    result = juconf_tree_validate_section(tree, "firewall");
+    CHECK(result != NULL);
+    CHECK(juconf_result_status(result) == JUCONF_STATUS_MISSING_REQUIRED);
+    CHECK(juconf_result_path(result) != NULL);
+    if (juconf_result_path(result) != NULL) {
+        CHECK(strcmp(juconf_result_path(result), "/firewall/name") == 0);
+    }
+    juconf_result_destroy(result);
+    juconf_tree_destroy(tree);
+
+    tree = juconf_tree_validate_json(
+        &schema, document, sizeof(document) - 1, &result);
+    CHECK(tree == NULL);
+    CHECK(result != NULL);
+    if (result != NULL) {
+        CHECK(juconf_result_status(result) ==
+              JUCONF_STATUS_VALIDATION_FAILED);
+        CHECK(juconf_result_path(result) != NULL);
+        if (juconf_result_path(result) != NULL) {
+            CHECK(strcmp(
+                      juconf_result_path(result),
+                      "/interfaces/state") == 0);
+        }
+    }
+    juconf_result_destroy(result);
+}
+
 int
 main(void)
 {
@@ -1776,6 +2509,11 @@ main(void)
     test_json_validation_retains_decoding_failures();
     test_json_validation_returns_no_tree_for_validation_failures();
     test_json_validation_checks_declarations_before_decoding();
+    test_named_section_validation_is_isolated_from_other_sections();
+    test_section_callback_can_read_another_section_without_running_its_rules();
+    test_whole_validation_uses_section_order_and_first_failure();
+    test_section_declarations_and_selection_are_checked();
+    test_section_constraints_and_json_whole_validation();
     if (failures != 0) {
         fprintf(stderr, "%d test check(s) failed\n", failures);
         return 1;

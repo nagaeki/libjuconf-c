@@ -78,7 +78,9 @@ static const juconf_schema_desc config_schema = {
     JUCONF_ABI_VERSION,
     "test.application",
     7,
-    &root_desc
+    &root_desc,
+    NULL,
+    0
 };
 
 static const juconf_node_desc timeout_desc = {
@@ -171,7 +173,9 @@ static const juconf_schema_desc typed_schema = {
     JUCONF_ABI_VERSION,
     "test.typed",
     8,
-    &typed_root_desc
+    &typed_root_desc,
+    NULL,
+    0
 };
 
 static const juconf_node_desc port_desc = {
@@ -234,7 +238,9 @@ static const juconf_schema_desc map_schema = {
     JUCONF_ABI_VERSION,
     "test.map",
     9,
-    &map_root_desc
+    &map_root_desc,
+    NULL,
+    0
 };
 
 static const juconf_node_desc plugin_name_desc = {
@@ -313,7 +319,9 @@ static const juconf_schema_desc list_schema = {
     JUCONF_ABI_VERSION,
     "test.list",
     10,
-    &list_root_desc
+    &list_root_desc,
+    NULL,
+    0
 };
 
 static void

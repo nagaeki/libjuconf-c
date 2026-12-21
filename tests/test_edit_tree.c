@@ -251,7 +251,9 @@ static const juconf_schema_desc config_schema = {
     JUCONF_ABI_VERSION,
     "test.edit",
     11,
-    &root_desc
+    &root_desc,
+    NULL,
+    0
 };
 
 static juconf_path *

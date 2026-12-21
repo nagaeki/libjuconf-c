@@ -92,6 +92,24 @@ typedef struct juconf_validator_fragment_desc {
         .context = &(fragment_)                                           \
     }
 
+/*
+ * A validation section is a named configuration scope whose completeness and
+ * value rules can be validated without invoking rules from other sections.
+ * The schema lists named descriptors in evaluation order. A node validation
+ * with section == NULL belongs to the implicit root section, which whole-tree
+ * validation evaluates first.
+ */
+struct juconf_validation_section_desc {
+    uint32_t abi_version;
+    const char *name;
+};
+
+#define JUCONF_VALIDATION_SECTION(name_)                                   \
+    {                                                                      \
+        .abi_version = JUCONF_ABI_VERSION,                                 \
+        .name = (name_)                                                    \
+    }
+
 struct juconf_node_validation_desc {
     uint32_t abi_version;
     bool required;
@@ -99,20 +117,38 @@ struct juconf_node_validation_desc {
     size_t constraint_count;
     const juconf_validator_desc *validators;
     size_t validator_count;
+    const juconf_validation_section_desc *section;
 };
 
 /*
  * Completeness checks required descendants only. Whole-tree validation runs
- * completeness first, then visits present descendants before their parent.
- * At each node, built-in constraints run in declaration order, followed by
- * callbacks in declaration order. Both operations compute validity on every
- * call and never cache it in the tree.
+ * each section in declared order: the implicit root section first, then named
+ * schema sections. Within a section, completeness runs first, then semantic
+ * rules visit present descendants before their parent. At each node, built-in
+ * constraints run in declaration order, followed by callbacks in declaration
+ * order. Both operations compute validity on every call and never cache it in
+ * the tree.
  */
 JUCONF_PUBLIC juconf_result *
 juconf_tree_validate_completeness(const juconf_tree *tree);
 
 JUCONF_PUBLIC juconf_result *
 juconf_tree_validate(const juconf_tree *tree);
+
+/*
+ * These entries validate only the named section declared by the tree's
+ * schema. Completeness and value rules from other sections are not invoked,
+ * but section callbacks still receive the whole read-only tree.
+ */
+JUCONF_PUBLIC juconf_result *
+juconf_tree_validate_completeness_section(
+    const juconf_tree *tree,
+    const char *section);
+
+JUCONF_PUBLIC juconf_result *
+juconf_tree_validate_section(
+    const juconf_tree *tree,
+    const char *section);
 
 /*
  * Strictly decodes one configuration JSON value, validates the whole resulting
@@ -315,7 +351,93 @@ juconf_validate_validator_declarations(
 }
 
 static juconf_result *
+juconf_validate_section_declarations(
+    const juconf_schema_desc *schema)
+{
+    if ((schema->validation_section_count == 0) !=
+        (schema->validation_sections == NULL)) {
+        return juconf_validate_failure(
+            JUCONF_STATUS_INVALID_SCHEMA,
+            "validation section fields are inconsistent",
+            NULL);
+    }
+    for (size_t i = 0; i < schema->validation_section_count; ++i) {
+        const juconf_validation_section_desc *section =
+            &schema->validation_sections[i];
+
+        if (section->abi_version != JUCONF_ABI_VERSION) {
+            return juconf_validate_failure(
+                JUCONF_STATUS_INVALID_SCHEMA,
+                "validation section ABI version is unsupported",
+                NULL);
+        }
+        if (section->name == NULL || section->name[0] == '\0' ||
+            strchr(section->name, '/') != NULL ||
+            !juconf_result_internal_utf8_valid(
+                section->name, strlen(section->name))) {
+            return juconf_validate_failure(
+                JUCONF_STATUS_INVALID_SCHEMA,
+                "validation section name is invalid",
+                NULL);
+        }
+        for (size_t j = 0; j < i; ++j) {
+            if (strcmp(
+                    section->name,
+                    schema->validation_sections[j].name) == 0) {
+                return juconf_validate_failure(
+                    JUCONF_STATUS_INVALID_SCHEMA,
+                    "validation section names are not unique",
+                    NULL);
+            }
+        }
+    }
+    return NULL;
+}
+
+static bool
+juconf_validate_section_is_declared(
+    const juconf_schema_desc *schema,
+    const juconf_validation_section_desc *section)
+{
+    if (section == NULL) {
+        return true;
+    }
+    if (section->abi_version != JUCONF_ABI_VERSION ||
+        section->name == NULL) {
+        return false;
+    }
+    for (size_t i = 0; i < schema->validation_section_count; ++i) {
+        if (strcmp(
+                schema->validation_sections[i].name,
+                section->name) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool
+juconf_validate_node_in_section(
+    const juconf_node_desc *node,
+    const juconf_validation_section_desc *section)
+{
+    const juconf_validation_section_desc *declared;
+
+    if (node->validation == NULL) {
+        return false;
+    }
+    declared = node->validation->section;
+    if (section == NULL) {
+        return declared == NULL;
+    }
+    return declared != NULL &&
+           declared->name != NULL &&
+           strcmp(declared->name, section->name) == 0;
+}
+
+static juconf_result *
 juconf_validate_validation_declaration(
+    const juconf_schema_desc *schema,
     const juconf_node_desc *node,
     const juconf_node_validation_desc *validation)
 {
@@ -348,6 +470,13 @@ juconf_validate_validation_declaration(
         return juconf_validate_failure(
             JUCONF_STATUS_INVALID_SCHEMA,
             "validation descriptor ABI version is unsupported",
+            NULL);
+    }
+    if (!juconf_validate_section_is_declared(
+            schema, validation->section)) {
+        return juconf_validate_failure(
+            JUCONF_STATUS_INVALID_SCHEMA,
+            "validation section is not declared by the schema",
             NULL);
     }
     if ((validation->constraint_count == 0) !=
@@ -534,13 +663,15 @@ juconf_validate_validation_declaration(
 }
 
 static juconf_result *
-juconf_validate_node_declarations(const juconf_node_desc *node)
+juconf_validate_node_declarations(
+    const juconf_schema_desc *schema,
+    const juconf_node_desc *node)
 {
     juconf_result *failure;
 
     if (node->validation != NULL) {
         failure = juconf_validate_validation_declaration(
-            node, node->validation);
+            schema, node, node->validation);
         if (failure != NULL) {
             return failure;
         }
@@ -555,7 +686,7 @@ juconf_validate_node_declarations(const juconf_node_desc *node)
                 juconf_schema_internal_child_at(node, i);
 
             failure = juconf_validate_node_declarations(
-                child);
+                schema, child);
             if (failure != NULL) {
                 return failure;
             }
@@ -563,17 +694,17 @@ juconf_validate_node_declarations(const juconf_node_desc *node)
     } else if (node->kind == JUCONF_NODE_FRAGMENT) {
         for (size_t i = 0; i < node->child_count; ++i) {
             failure = juconf_validate_node_declarations(
-                &node->children[i]);
+                schema, &node->children[i]);
             if (failure != NULL) {
                 return failure;
             }
         }
     } else if (node->kind == JUCONF_NODE_MAP) {
         return juconf_validate_node_declarations(
-            node->dynamic_child);
+            schema, node->dynamic_child);
     } else if (node->kind == JUCONF_NODE_LIST) {
         return juconf_validate_node_declarations(
-            node->list_item);
+            schema, node->list_item);
     }
     return NULL;
 }
@@ -582,7 +713,8 @@ static juconf_result *
 juconf_validate_completeness_node(
     const juconf_tree *tree,
     const juconf_path *path,
-    const juconf_node_desc *node)
+    const juconf_node_desc *node,
+    const juconf_validation_section_desc *section)
 {
     if (node->kind == JUCONF_NODE_LEAF) {
         return NULL;
@@ -606,7 +738,8 @@ juconf_validate_completeness_node(
                     path);
             }
             if (!juconf_tree_contains(tree, child_path)) {
-                if (child->validation != NULL &&
+                if (juconf_validate_node_in_section(
+                        child, section) &&
                     child->validation->required) {
                     failure = juconf_validate_failure(
                         JUCONF_STATUS_MISSING_REQUIRED,
@@ -615,7 +748,7 @@ juconf_validate_completeness_node(
                 }
             } else {
                 failure = juconf_validate_completeness_node(
-                    tree, child_path, child);
+                    tree, child_path, child, section);
             }
             juconf_path_destroy(child_path);
             if (failure != NULL) {
@@ -648,7 +781,7 @@ juconf_validate_completeness_node(
                     path);
             }
             failure = juconf_validate_completeness_node(
-                tree, child_path, child_schema);
+                tree, child_path, child_schema, section);
             juconf_path_destroy(child_path);
             if (failure != NULL) {
                 return failure;
@@ -939,11 +1072,15 @@ static juconf_result *
 juconf_validate_semantics_node(
     const juconf_tree *tree,
     const juconf_path *path,
-    const juconf_node_desc *node)
+    const juconf_node_desc *node,
+    const juconf_validation_section_desc *section)
 {
     juconf_result *failure = NULL;
 
     if (node->kind == JUCONF_NODE_LEAF) {
+        if (!juconf_validate_node_in_section(node, section)) {
+            return NULL;
+        }
         failure = juconf_validate_constraints(tree, path, node);
         if (failure != NULL) {
             return failure;
@@ -969,7 +1106,7 @@ juconf_validate_semantics_node(
             }
             if (juconf_tree_contains(tree, child_path)) {
                 failure = juconf_validate_semantics_node(
-                    tree, child_path, child);
+                    tree, child_path, child, section);
             }
             juconf_path_destroy(child_path);
             if (failure != NULL) {
@@ -999,12 +1136,15 @@ juconf_validate_semantics_node(
                     path);
             }
             failure = juconf_validate_semantics_node(
-                tree, child_path, child_schema);
+                tree, child_path, child_schema, section);
             juconf_path_destroy(child_path);
             if (failure != NULL) {
                 return failure;
             }
         }
+    }
+    if (!juconf_validate_node_in_section(node, section)) {
+        return NULL;
     }
     failure = juconf_validate_constraints(tree, path, node);
     if (failure != NULL) {
@@ -1014,11 +1154,31 @@ juconf_validate_semantics_node(
 }
 
 static juconf_result *
-juconf_validate_run(
+juconf_validate_in_section(
     const juconf_tree *tree,
+    const juconf_path *root_path,
+    const juconf_node_desc *root,
+    const juconf_validation_section_desc *section,
     bool include_semantics)
 {
+    juconf_result *failure = juconf_validate_completeness_node(
+        tree, root_path, root, section);
+
+    if (failure == NULL && include_semantics) {
+        failure = juconf_validate_semantics_node(
+            tree, root_path, root, section);
+    }
+    return failure;
+}
+
+static juconf_result *
+juconf_validate_run(
+    const juconf_tree *tree,
+    bool include_semantics,
+    const char *section_name)
+{
     const juconf_schema_desc *schema;
+    const juconf_validation_section_desc *selected = NULL;
     juconf_result *result;
     juconf_path *root_path;
     juconf_result *failure;
@@ -1041,9 +1201,37 @@ juconf_validate_run(
         return result;
     }
     juconf_result_destroy(result);
-    failure = juconf_validate_node_declarations(schema->root);
+    failure = juconf_validate_section_declarations(schema);
+    if (failure == NULL) {
+        failure = juconf_validate_node_declarations(
+            schema, schema->root);
+    }
     if (failure != NULL) {
         return failure;
+    }
+    if (section_name != NULL) {
+        if (section_name[0] == '\0') {
+            return juconf_validate_failure(
+                JUCONF_STATUS_INVALID_ARGUMENT,
+                "validation section name is required",
+                NULL);
+        }
+        for (size_t i = 0;
+             i < schema->validation_section_count;
+             ++i) {
+            if (strcmp(
+                    schema->validation_sections[i].name,
+                    section_name) == 0) {
+                selected = &schema->validation_sections[i];
+                break;
+            }
+        }
+        if (selected == NULL) {
+            return juconf_validate_failure(
+                JUCONF_STATUS_INVALID_ARGUMENT,
+                "validation section is not declared by the schema",
+                NULL);
+        }
     }
     root_path = juconf_path_create("", 0, NULL);
     if (root_path == NULL) {
@@ -1052,11 +1240,31 @@ juconf_validate_run(
             "out of memory",
             NULL);
     }
-    failure = juconf_validate_completeness_node(
-        tree, root_path, schema->root);
-    if (failure == NULL && include_semantics) {
-        failure = juconf_validate_semantics_node(
-            tree, root_path, schema->root);
+    if (section_name != NULL) {
+        failure = juconf_validate_in_section(
+            tree,
+            root_path,
+            schema->root,
+            selected,
+            include_semantics);
+    } else {
+        failure = juconf_validate_in_section(
+            tree,
+            root_path,
+            schema->root,
+            NULL,
+            include_semantics);
+        for (size_t i = 0;
+             failure == NULL &&
+             i < schema->validation_section_count;
+             ++i) {
+            failure = juconf_validate_in_section(
+                tree,
+                root_path,
+                schema->root,
+                &schema->validation_sections[i],
+                include_semantics);
+        }
     }
     juconf_path_destroy(root_path);
     return failure;
@@ -1079,7 +1287,7 @@ juconf_validation_failure(
 juconf_result *
 juconf_tree_validate_completeness(const juconf_tree *tree)
 {
-    juconf_result *failure = juconf_validate_run(tree, false);
+    juconf_result *failure = juconf_validate_run(tree, false, NULL);
 
     if (failure != NULL) {
         return failure;
@@ -1093,7 +1301,7 @@ juconf_tree_validate_completeness(const juconf_tree *tree)
 juconf_result *
 juconf_tree_validate(const juconf_tree *tree)
 {
-    juconf_result *failure = juconf_validate_run(tree, true);
+    juconf_result *failure = juconf_validate_run(tree, true, NULL);
 
     if (failure != NULL) {
         return failure;
@@ -1101,6 +1309,64 @@ juconf_tree_validate(const juconf_tree *tree)
     return juconf_result_internal_new(
         JUCONF_STATUS_OK,
         "configuration is valid",
+        NULL);
+}
+
+juconf_result *
+juconf_tree_validate_completeness_section(
+    const juconf_tree *tree,
+    const char *section)
+{
+    juconf_result *failure;
+
+    if (tree == NULL) {
+        return juconf_validate_failure(
+            JUCONF_STATUS_INVALID_ARGUMENT,
+            "tree is required",
+            NULL);
+    }
+    if (section == NULL) {
+        return juconf_validate_failure(
+            JUCONF_STATUS_INVALID_ARGUMENT,
+            "validation section is required",
+            NULL);
+    }
+    failure = juconf_validate_run(tree, false, section);
+    if (failure != NULL) {
+        return failure;
+    }
+    return juconf_result_internal_new(
+        JUCONF_STATUS_OK,
+        "configuration section is complete",
+        NULL);
+}
+
+juconf_result *
+juconf_tree_validate_section(
+    const juconf_tree *tree,
+    const char *section)
+{
+    juconf_result *failure;
+
+    if (tree == NULL) {
+        return juconf_validate_failure(
+            JUCONF_STATUS_INVALID_ARGUMENT,
+            "tree is required",
+            NULL);
+    }
+    if (section == NULL) {
+        return juconf_validate_failure(
+            JUCONF_STATUS_INVALID_ARGUMENT,
+            "validation section is required",
+            NULL);
+    }
+    failure = juconf_validate_run(tree, true, section);
+    if (failure != NULL) {
+        return failure;
+    }
+    return juconf_result_internal_new(
+        JUCONF_STATUS_OK,
+        "configuration section is valid",
         NULL);
 }
 
@@ -1131,7 +1397,11 @@ juconf_tree_validate_json(
         return NULL;
     }
     juconf_result_destroy(declarations);
-    declarations = juconf_validate_node_declarations(schema->root);
+    declarations = juconf_validate_section_declarations(schema);
+    if (declarations == NULL) {
+        declarations = juconf_validate_node_declarations(
+            schema, schema->root);
+    }
     if (declarations != NULL) {
         if (result != NULL) {
             *result = declarations;

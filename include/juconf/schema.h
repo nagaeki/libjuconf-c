@@ -26,6 +26,8 @@ typedef enum juconf_leaf_type {
 
 typedef struct juconf_node_desc juconf_node_desc;
 typedef struct juconf_node_validation_desc juconf_node_validation_desc;
+typedef struct juconf_validation_section_desc
+    juconf_validation_section_desc;
 
 struct juconf_node_desc {
     uint32_t abi_version;
@@ -60,6 +62,14 @@ struct juconf_schema_desc {
     const char *identifier;
     uint64_t configuration_schema_version;
     const juconf_node_desc *root;
+    /*
+     * Named validation sections are evaluated in this declaration order,
+     * after the implicit root section. Each node validation declaration's
+     * section must have the ABI version and name of one of these descriptors,
+     * or be NULL for the root section.
+     */
+    const juconf_validation_section_desc *validation_sections;
+    size_t validation_section_count;
 };
 
 JUCONF_PUBLIC juconf_result *
