@@ -1584,6 +1584,180 @@ test_callback_failure_defaults_message_and_current_path(void)
     juconf_tree_destroy(tree);
 }
 
+static void
+test_json_validation_returns_owned_tree_on_success(void)
+{
+    static const char document[] = "{\"host\":\"api.local\"}";
+    juconf_result *result = NULL;
+    juconf_tree *tree = juconf_tree_validate_json(
+        &config_schema, document, strlen(document), &result);
+    juconf_path *path = NULL;
+    const juconf_value *value;
+    size_t length = 0;
+    juconf_result *tree_result;
+
+    CHECK(tree != NULL);
+    CHECK(result == NULL);
+    CHECK(juconf_tree_schema(tree) == &config_schema);
+    tree_result = juconf_tree_validate(tree);
+    CHECK(tree_result != NULL);
+    CHECK(juconf_result_status(tree_result) == JUCONF_STATUS_OK);
+    juconf_result_destroy(tree_result);
+    path = juconf_path_create("/host", strlen("/host"), NULL);
+    value = juconf_tree_get(tree, path, NULL);
+    CHECK(value != NULL);
+    if (value != NULL) {
+        CHECK(juconf_value_type(value) == JUCONF_LEAF_STRING);
+        CHECK(juconf_value_as_string(value, &length) != NULL);
+        CHECK(length == strlen("api.local"));
+        CHECK(strncmp(
+                  juconf_value_as_string(value, NULL),
+                  "api.local",
+                  length) == 0);
+    }
+    juconf_path_destroy(path);
+    juconf_tree_destroy(tree);
+    juconf_result_destroy(result);
+}
+
+static void
+expect_json_validation_failure(
+    const juconf_schema_desc *schema,
+    const char *document,
+    juconf_status expected_status,
+    const char *expected_path)
+{
+    juconf_result *result = NULL;
+    juconf_tree *tree = juconf_tree_validate_json(
+        schema, document, strlen(document), &result);
+
+    CHECK(tree == NULL);
+    CHECK(result != NULL);
+    if (result != NULL) {
+        CHECK(juconf_result_status(result) == expected_status);
+        CHECK(juconf_result_message(result) != NULL);
+        if (expected_path != NULL) {
+            CHECK(juconf_result_path(result) != NULL);
+            if (juconf_result_path(result) != NULL) {
+                CHECK(strcmp(juconf_result_path(result), expected_path) == 0);
+            }
+        }
+    }
+    juconf_tree_destroy(tree);
+    juconf_result_destroy(result);
+}
+
+static void
+test_json_validation_retains_decoding_failures(void)
+{
+    expect_json_validation_failure(
+        &config_schema, "{", JUCONF_STATUS_INVALID_JSON, NULL);
+    expect_json_validation_failure(
+        &config_schema,
+        "{\"unexpected\":true}",
+        JUCONF_STATUS_UNKNOWN_FIELD,
+        "/unexpected");
+    expect_json_validation_failure(
+        &config_schema,
+        "[]",
+        JUCONF_STATUS_INVALID_VALUE,
+        "/");
+    expect_json_validation_failure(
+        &config_schema,
+        "{\"host\":42}",
+        JUCONF_STATUS_INVALID_VALUE,
+        "/host");
+
+    CHECK(juconf_tree_validate_json(
+              &config_schema, "{", 1, NULL) == NULL);
+}
+
+static void
+expect_json_validation_matches_tree_failure(
+    const juconf_schema_desc *schema,
+    const char *document)
+{
+    juconf_tree *decoded = make_tree(schema, document);
+    juconf_result *tree_result = juconf_tree_validate(decoded);
+    juconf_result *json_result = NULL;
+    juconf_tree *json_tree = juconf_tree_validate_json(
+        schema, document, strlen(document), &json_result);
+
+    CHECK(tree_result != NULL);
+    CHECK(json_tree == NULL);
+    CHECK(json_result != NULL);
+    if (tree_result != NULL && json_result != NULL) {
+        CHECK(juconf_result_status(json_result) ==
+              juconf_result_status(tree_result));
+        CHECK(juconf_result_status(json_result) != JUCONF_STATUS_OK);
+        CHECK(juconf_result_message(tree_result) != NULL);
+        CHECK(juconf_result_message(json_result) != NULL);
+        if (juconf_result_message(tree_result) != NULL &&
+            juconf_result_message(json_result) != NULL) {
+            CHECK(strcmp(
+                      juconf_result_message(json_result),
+                      juconf_result_message(tree_result)) == 0);
+        }
+        CHECK(juconf_result_path(tree_result) != NULL);
+        CHECK(juconf_result_path(json_result) != NULL);
+        if (juconf_result_path(tree_result) != NULL &&
+            juconf_result_path(json_result) != NULL) {
+            CHECK(strcmp(
+                      juconf_result_path(json_result),
+                      juconf_result_path(tree_result)) == 0);
+        }
+    }
+
+    juconf_tree_destroy(json_tree);
+    juconf_result_destroy(json_result);
+    juconf_result_destroy(tree_result);
+    juconf_tree_destroy(decoded);
+}
+
+static void
+test_json_validation_returns_no_tree_for_validation_failures(void)
+{
+    expect_json_validation_matches_tree_failure(&config_schema, "{}");
+    expect_json_validation_matches_tree_failure(
+        &nested_schema,
+        "{\"plugins\":[{\"name\":\"bad\",\"port\":0}]}");
+
+    CHECK(juconf_tree_validate_json(
+              &config_schema, "{}", 2, NULL) == NULL);
+}
+
+static void
+test_json_validation_checks_declarations_before_decoding(void)
+{
+    juconf_node_validation_desc invalid_validation = {
+        JUCONF_ABI_VERSION + 1,
+        false,
+        NULL,
+        0,
+        NULL,
+        0
+    };
+    juconf_node_desc host = host_desc;
+    juconf_node_desc root = root_desc;
+    juconf_schema_desc schema = config_schema;
+    juconf_tree *tree;
+    juconf_result *result = NULL;
+
+    host.validation = &invalid_validation;
+    root.children = &host;
+    schema.root = &root;
+
+    tree = juconf_tree_validate_json(&schema, "{", 1, &result);
+    CHECK(tree == NULL);
+    CHECK(result != NULL);
+    if (result != NULL) {
+        CHECK(juconf_result_status(result) == JUCONF_STATUS_INVALID_SCHEMA);
+        CHECK(juconf_result_path(result) == NULL);
+    }
+    juconf_tree_destroy(tree);
+    juconf_result_destroy(result);
+}
+
 int
 main(void)
 {
@@ -1598,6 +1772,10 @@ main(void)
     test_required_containers_and_absent_optional_rules();
     test_builtin_constraints_use_declared_order();
     test_callback_failure_defaults_message_and_current_path();
+    test_json_validation_returns_owned_tree_on_success();
+    test_json_validation_retains_decoding_failures();
+    test_json_validation_returns_no_tree_for_validation_failures();
+    test_json_validation_checks_declarations_before_decoding();
     if (failures != 0) {
         fprintf(stderr, "%d test check(s) failed\n", failures);
         return 1;

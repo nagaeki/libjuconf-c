@@ -88,6 +88,20 @@ juconf_tree_validate_completeness(const juconf_tree *tree);
 JUCONF_PUBLIC juconf_result *
 juconf_tree_validate(const juconf_tree *tree);
 
+/*
+ * Strictly decodes one configuration JSON value, validates the whole resulting
+ * tree, and returns that owned tree on success. On success, *result is set to
+ * NULL when result is non-NULL. Decoding failures retain their specific
+ * statuses. Validation failures return no tree and retain the validator's
+ * status, message, and path.
+ */
+JUCONF_PUBLIC juconf_tree *
+juconf_tree_validate_json(
+    const juconf_schema_desc *schema,
+    const char *bytes,
+    size_t length,
+    juconf_result **result);
+
 JUCONF_PUBLIC juconf_result *
 juconf_validation_failure(
     const char *message,
@@ -911,6 +925,71 @@ juconf_tree_validate(const juconf_tree *tree)
         JUCONF_STATUS_OK,
         "configuration is valid",
         NULL);
+}
+
+juconf_tree *
+juconf_tree_validate_json(
+    const juconf_schema_desc *schema,
+    const char *bytes,
+    size_t length,
+    juconf_result **result)
+{
+    juconf_result *declarations;
+    juconf_tree *tree;
+    juconf_result *validation;
+
+    if (result != NULL) {
+        *result = NULL;
+    }
+    declarations = juconf_schema_validate(schema);
+    if (declarations == NULL) {
+        return NULL;
+    }
+    if (juconf_result_status(declarations) != JUCONF_STATUS_OK) {
+        if (result != NULL) {
+            *result = declarations;
+        } else {
+            juconf_result_destroy(declarations);
+        }
+        return NULL;
+    }
+    juconf_result_destroy(declarations);
+    declarations = juconf_validate_node_declarations(schema->root);
+    if (declarations != NULL) {
+        if (result != NULL) {
+            *result = declarations;
+        } else {
+            juconf_result_destroy(declarations);
+        }
+        return NULL;
+    }
+
+    tree = juconf_tree_from_json(schema, bytes, length, result);
+    if (tree == NULL) {
+        return NULL;
+    }
+    validation = juconf_tree_validate(tree);
+    if (validation == NULL) {
+        juconf_tree_destroy(tree);
+        if (result != NULL) {
+            *result = juconf_result_internal_new(
+                JUCONF_STATUS_INTERNAL_ERROR,
+                "out of memory",
+                NULL);
+        }
+        return NULL;
+    }
+    if (juconf_result_status(validation) != JUCONF_STATUS_OK) {
+        juconf_tree_destroy(tree);
+        if (result != NULL) {
+            *result = validation;
+        } else {
+            juconf_result_destroy(validation);
+        }
+        return NULL;
+    }
+    juconf_result_destroy(validation);
+    return tree;
 }
 #endif
 
