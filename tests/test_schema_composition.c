@@ -928,11 +928,44 @@ test_invalid_fragments_are_rejected_before_use(void)
     juconf_result_destroy(result);
 }
 
+static void
+test_schema_leaf_type_lookup_expands_fragments(void)
+{
+    static const char *const base_path[] = {"system", "host"};
+    static const char *const extension_path[] = {"system", "backend"};
+    static const char *const missing_path[] = {"system", "missing"};
+    juconf_result *result = NULL;
+
+    CHECK(juconf_schema_leaf_type_at(
+              &derived_schema,
+              base_path,
+              sizeof(base_path) / sizeof(base_path[0]),
+              &result) == JUCONF_LEAF_STRING);
+    CHECK(result == NULL);
+    CHECK(juconf_schema_leaf_type_at(
+              &derived_schema,
+              extension_path,
+              sizeof(extension_path) / sizeof(extension_path[0]),
+              &result) == JUCONF_LEAF_STRING);
+    CHECK(result == NULL);
+    CHECK(juconf_schema_leaf_type_at(
+              &derived_schema,
+              missing_path,
+              sizeof(missing_path) / sizeof(missing_path[0]),
+              &result) == 0);
+    CHECK(result != NULL);
+    if (result != NULL) {
+        CHECK(juconf_result_status(result) == JUCONF_STATUS_INVALID_PATH);
+    }
+    juconf_result_destroy(result);
+}
+
 int
 main(void)
 {
     test_derived_model_adds_system_extension_without_changing_base();
     test_validator_fragments_preserve_order_and_replace_explicitly();
+    test_schema_leaf_type_lookup_expands_fragments();
     test_invalid_fragments_are_rejected_before_use();
     if (failures != 0) {
         fprintf(stderr, "%d test check(s) failed\n", failures);

@@ -112,6 +112,8 @@ it and continues to reject both fields.
 
 - Versioned C descriptor schemas for objects, maps, ordered named lists, and
   typed leaves.
+- Direct schema-path lookup that resolves a literal segment sequence to a
+  leaf's declared storage type without constructing a Configuration Tree.
 - Strict structural decoding of UTF-8 JSON, including rejection of duplicate
   object keys, duplicate list identities, unknown fields, wrong shapes, wrong
   storage types, and invalid identities.

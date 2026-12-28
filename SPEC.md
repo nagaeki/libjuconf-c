@@ -292,7 +292,7 @@ submodule without including the umbrella header.
 | Header | Responsibility | Depends on |
 | --- | --- | --- |
 | `<juconf/result.h>` | Common configuration statuses, diagnostic results, and normalized paths | Standard C only |
-| `<juconf/schema.h>` | Structural Configuration Schema descriptors, node forms, identity rules, and leaf types | `result` |
+| `<juconf/schema.h>` | Structural Configuration Schema descriptors, node forms, identity rules, leaf types, and schema-path leaf lookup | `result` |
 | `<juconf/tree.h>` | Typed values, strict structural JSON decoding, and read-only Configuration Tree navigation | `result`, `schema` |
 | `<juconf/validate.h>` | Completeness and configuration validation, tree and JSON entries, Validation Sections, and Domain Validator contracts | `result`, `schema`, `tree` |
 | `<juconf/edit.h>` | Optional transactional mutation, copying, and canonical JSON serialization | `result`, `schema`, `tree` |
@@ -496,6 +496,14 @@ Structural schema validation is separate from instance decoding and produces a
 structured `juconf_result` failure. Invalid validation declarations are
 rejected by the Configuration Validator with `JUCONF_STATUS_INVALID_SCHEMA`
 before any instance is checked.
+
+Consumers that need the declared storage type for a proposed edit can resolve
+a literal segment sequence directly against the schema without constructing a
+Configuration Tree. This lookup expands source-level fragments, selects named
+object children, follows a map's dynamic child, and enters a list item schema
+for list segments. It returns zero and `JUCONF_STATUS_INVALID_PATH` when the
+path does not resolve to a leaf. The schema module validates the structural
+schema before resolving the path.
 
 ### Structural Invariants
 
@@ -931,6 +939,9 @@ Implementation tests will use public interfaces only.
   unused fields, invalid maps or lists, and invalid validation declarations.
 - Verify structural schema descriptors remain caller-owned and are not
   mutated.
+- Resolve literal paths through objects, fragments, maps, and lists using the
+  public schema API, and reject invalid arguments and paths with the expected
+  statuses.
 
 ### Strict JSON Decoding and Tree
 

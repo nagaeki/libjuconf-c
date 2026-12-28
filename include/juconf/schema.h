@@ -75,6 +75,24 @@ struct juconf_schema_desc {
 JUCONF_PUBLIC juconf_result *
 juconf_schema_validate(const juconf_schema_desc *schema);
 
+/*
+ * Resolve a literal path segment sequence through a Configuration Schema
+ * without constructing a Configuration Tree. Object segments select declared
+ * children, map segments select the declared dynamic child, and list segments
+ * select the declared list item. Fragments are expanded during lookup.
+ *
+ * Returns the declared storage type when the path resolves to a leaf. Returns
+ * zero and reports INVALID_PATH when it does not, or INVALID_ARGUMENT for a
+ * null schema, null segment array with a nonzero count, or null segment.
+ * Schema validation failures are reported with their status.
+ */
+JUCONF_PUBLIC juconf_leaf_type
+juconf_schema_leaf_type_at(
+    const juconf_schema_desc *schema,
+    const char *const *segments,
+    size_t segment_count,
+    juconf_result **result);
+
 #if defined(JUCONF_RESULT_IMPLEMENTATION) || \
     defined(JUCONF_SCHEMA_IMPLEMENTATION) || \
     defined(JUCONF_TREE_IMPLEMENTATION) || \
@@ -566,6 +584,106 @@ juconf_schema_validate(const juconf_schema_desc *schema)
     }
     return juconf_schema_validate_node(
         schema->root, true, false, NULL, 0);
+}
+
+juconf_leaf_type
+juconf_schema_leaf_type_at(
+    const juconf_schema_desc *schema,
+    const char *const *segments,
+    size_t segment_count,
+    juconf_result **result)
+{
+    const juconf_node_desc *node;
+    juconf_result *validation;
+    size_t i;
+
+    if (result != NULL) {
+        *result = NULL;
+    }
+    if ((segment_count != 0 && segments == NULL) ||
+        schema == NULL) {
+        if (result != NULL) {
+            *result = juconf_result_new(
+                JUCONF_STATUS_INVALID_ARGUMENT,
+                "schema and segments are required",
+                NULL);
+        }
+        return 0;
+    }
+    for (i = 0; i < segment_count; ++i) {
+        if (segments[i] == NULL) {
+            if (result != NULL) {
+                *result = juconf_result_new(
+                    JUCONF_STATUS_INVALID_ARGUMENT,
+                    "schema path segment is null",
+                    NULL);
+            }
+            return 0;
+        }
+    }
+
+    validation = juconf_schema_validate(schema);
+    if (validation == NULL) {
+        if (result != NULL) {
+            *result = juconf_result_new(
+                JUCONF_STATUS_INTERNAL_ERROR,
+                "out of memory",
+                NULL);
+        }
+        return 0;
+    }
+    if (juconf_result_status(validation) != JUCONF_STATUS_OK) {
+        if (result != NULL) {
+            *result = validation;
+        } else {
+            juconf_result_destroy(validation);
+        }
+        return 0;
+    }
+    juconf_result_destroy(validation);
+
+    node = schema->root;
+    for (i = 0; i < segment_count; ++i) {
+        const char *segment = segments[i];
+
+        if (segment[0] == '\0') {
+            if (result != NULL) {
+                *result = juconf_result_new(
+                    JUCONF_STATUS_INVALID_PATH,
+                    "schema path contains an empty segment",
+                    NULL);
+            }
+            return 0;
+        }
+        if (node->kind == JUCONF_NODE_OBJECT) {
+            node = juconf_schema_internal_child_named(node, segment);
+        } else if (node->kind == JUCONF_NODE_MAP) {
+            node = node->dynamic_child;
+        } else if (node->kind == JUCONF_NODE_LIST) {
+            node = node->list_item;
+        } else {
+            node = NULL;
+        }
+        if (node == NULL) {
+            if (result != NULL) {
+                *result = juconf_result_new(
+                    JUCONF_STATUS_INVALID_PATH,
+                    "path does not resolve to a schema leaf",
+                    NULL);
+            }
+            return 0;
+        }
+    }
+    if (node->kind != JUCONF_NODE_LEAF) {
+        if (result != NULL) {
+            *result = juconf_result_new(
+                JUCONF_STATUS_INVALID_PATH,
+                "path does not name a schema leaf",
+                NULL);
+        }
+        return 0;
+    }
+    return node->leaf_type;
 }
 #endif
 

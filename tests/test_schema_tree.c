@@ -1368,6 +1368,163 @@ test_tree_traversal_errors_and_borrowed_values(void)
 }
 
 static void
+test_schema_leaf_type_lookup(void)
+{
+    static const char *const object_path[] = {"server", "host"};
+    static const char *const unknown_path[] = {"server", "missing"};
+    static const char *const container_path[] = {"server"};
+    static const char *const map_path[] = {"servers", "primary", "port"};
+    static const char *const list_path[] = {"plugins", "first", "port"};
+    static const char *const list_identity_path[] = {
+        "plugins", "first", "name"
+    };
+    static const char *const empty_segment_path[] = {""};
+    static const char *const null_segment_path[] = {NULL};
+    static const struct {
+        const char *segment;
+        juconf_leaf_type type;
+    } typed_cases[] = {
+        {"timeout", JUCONF_LEAF_INT64},
+        {"mtu", JUCONF_LEAF_UINT64},
+        {"ratio", JUCONF_LEAF_DOUBLE},
+        {"enabled", JUCONF_LEAF_BOOL},
+        {"family", JUCONF_LEAF_ENUM}
+    };
+    juconf_node_desc invalid_schema_root = root_desc;
+    juconf_schema_desc invalid_schema = config_schema;
+    juconf_result *result = NULL;
+    size_t i;
+
+    CHECK(juconf_schema_leaf_type_at(
+              &config_schema,
+              object_path,
+              sizeof(object_path) / sizeof(object_path[0]),
+              &result) == JUCONF_LEAF_STRING);
+    CHECK(result == NULL);
+    CHECK(juconf_schema_leaf_type_at(
+              &map_schema,
+              map_path,
+              sizeof(map_path) / sizeof(map_path[0]),
+              &result) == JUCONF_LEAF_UINT64);
+    CHECK(result == NULL);
+    CHECK(juconf_schema_leaf_type_at(
+              &list_schema,
+              list_path,
+              sizeof(list_path) / sizeof(list_path[0]),
+              &result) == JUCONF_LEAF_UINT64);
+    CHECK(result == NULL);
+    CHECK(juconf_schema_leaf_type_at(
+              &list_schema,
+              list_identity_path,
+              sizeof(list_identity_path) /
+                  sizeof(list_identity_path[0]),
+              &result) == JUCONF_LEAF_STRING);
+    CHECK(result == NULL);
+
+    for (i = 0; i < sizeof(typed_cases) / sizeof(typed_cases[0]); ++i) {
+        const char *const path[] = {typed_cases[i].segment};
+
+        CHECK(juconf_schema_leaf_type_at(
+                  &typed_schema,
+                  path,
+                  sizeof(path) / sizeof(path[0]),
+                  &result) == typed_cases[i].type);
+        CHECK(result == NULL);
+    }
+
+    CHECK(juconf_schema_leaf_type_at(
+              &config_schema, unknown_path, 2, &result) == 0);
+    CHECK(result != NULL);
+    if (result != NULL) {
+        CHECK(juconf_result_status(result) == JUCONF_STATUS_INVALID_PATH);
+    }
+    juconf_result_destroy(result);
+    result = NULL;
+
+    CHECK(juconf_schema_leaf_type_at(
+              &config_schema,
+              container_path,
+              sizeof(container_path) / sizeof(container_path[0]),
+              &result) == 0);
+    CHECK(result != NULL);
+    if (result != NULL) {
+        CHECK(juconf_result_status(result) == JUCONF_STATUS_INVALID_PATH);
+    }
+    juconf_result_destroy(result);
+    result = NULL;
+
+    CHECK(juconf_schema_leaf_type_at(
+              &config_schema, NULL, 0, &result) == 0);
+    CHECK(result != NULL);
+    if (result != NULL) {
+        CHECK(juconf_result_status(result) == JUCONF_STATUS_INVALID_PATH);
+    }
+    juconf_result_destroy(result);
+    result = NULL;
+
+    CHECK(juconf_schema_leaf_type_at(
+              &config_schema,
+              empty_segment_path,
+              sizeof(empty_segment_path) / sizeof(empty_segment_path[0]),
+              &result) == 0);
+    CHECK(result != NULL);
+    if (result != NULL) {
+        CHECK(juconf_result_status(result) == JUCONF_STATUS_INVALID_PATH);
+    }
+    juconf_result_destroy(result);
+    result = NULL;
+
+    CHECK(juconf_schema_leaf_type_at(
+              &config_schema,
+              null_segment_path,
+              sizeof(null_segment_path) / sizeof(null_segment_path[0]),
+              &result) == 0);
+    CHECK(result != NULL);
+    if (result != NULL) {
+        CHECK(juconf_result_status(result) ==
+              JUCONF_STATUS_INVALID_ARGUMENT);
+    }
+    juconf_result_destroy(result);
+    result = NULL;
+
+    CHECK(juconf_schema_leaf_type_at(
+              NULL, object_path, 2, &result) == 0);
+    CHECK(result != NULL);
+    if (result != NULL) {
+        CHECK(juconf_result_status(result) ==
+              JUCONF_STATUS_INVALID_ARGUMENT);
+    }
+    juconf_result_destroy(result);
+    result = NULL;
+
+    CHECK(juconf_schema_leaf_type_at(
+              &config_schema, NULL, 1, &result) == 0);
+    CHECK(result != NULL);
+    if (result != NULL) {
+        CHECK(juconf_result_status(result) ==
+              JUCONF_STATUS_INVALID_ARGUMENT);
+    }
+    juconf_result_destroy(result);
+    result = NULL;
+
+    invalid_schema_root.children = NULL;
+    invalid_schema_root.child_count = 1;
+    invalid_schema.root = &invalid_schema_root;
+    CHECK(juconf_schema_leaf_type_at(
+              &invalid_schema, object_path, 2, &result) == 0);
+    CHECK(result != NULL);
+    if (result != NULL) {
+        CHECK(juconf_result_status(result) ==
+              JUCONF_STATUS_INVALID_SCHEMA);
+    }
+    juconf_result_destroy(result);
+
+    CHECK(juconf_schema_leaf_type_at(
+              &config_schema, object_path, 2, NULL) ==
+          JUCONF_LEAF_STRING);
+}
+
+static void
 expect_schema_status(
     const juconf_schema_desc *schema,
     juconf_status expected_status)
@@ -1716,6 +1873,7 @@ main(void)
     test_strict_json_decoding();
     test_path_normalization_and_errors();
     test_tree_traversal_errors_and_borrowed_values();
+    test_schema_leaf_type_lookup();
     test_schema_validation_covers_all_node_forms();
     test_schema_validation_rejects_invalid_descriptors();
     if (failures != 0) {
